@@ -17,7 +17,7 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await page.route("https://**/*", (r) => r.abort());
     const data = fs.readFileSync("fixtures/demo.json", "utf8");
     const gr =
-      "Book Id,Title,Author,Exclusive Shelf,Bookshelves\n100,A Map of Quiet Rivers,Mira Lorne,read,favorites";
+      "Book Id,Title,Author,Exclusive Shelf,Bookshelves,My Rating\n100,A Map of Quiet Rivers,Mira Lorne,read,favorites,2";
     let saved = "",
       out = "",
       file = data,
@@ -129,14 +129,49 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await click("review:0");
     await click("removeCover:0");
     assert.equal(await page.locator("img.cover").count(), 2);
+    await click("review:0");
+    await page.locator("#stars0").press("5");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.inputValue("#stars0"), "5");
+    assert.deepEqual(JSON.parse(saved).decisions, {});
+    await click("choose:0:5");
+    await click("sync");
+    await page.reload();
+    await click("page:1");
+    await click("review:0");
+    assert.equal(await page.inputValue("#stars0"), "5");
+    await page.selectOption("#stars0", "");
+    await click("choose:0:5");
+    await click("review:0");
+    assert.equal(await page.inputValue("#stars0"), "");
+    await click("undo:0");
     await click("batch");
+    await page.selectOption("#stars0", "4");
+    assert.equal(await page.inputValue("#stars1"), "");
+    await page.selectOption("#stars1", "3");
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(
+      await page
+        .locator("dialog")
+        .evaluate((d) => d.scrollWidth <= d.clientWidth),
+    );
+    await page.screenshot({ path: "build/stars.png" });
+    await page.setViewportSize({ width: 1150, height: 780 });
     await page.check("#pick0");
     await page.check("#pick1");
     await page.check("#approx");
     await click("approve");
     await page.reload();
     await click("page:4");
+    await click("review:1");
+    assert.match(await text(), /Goodreads My Rating: 2/);
+    await page.selectOption("#stars1", "5");
+    await click("manual:1");
+    assert.equal(JSON.parse(saved).pubs[0].rating, "5");
+    await click("goodreads");
+    assert.match(await text(), /Check rating/);
     await click("preview");
+    assert.match(await page.locator("dialog").innerText(), /My Rating: 4/);
     await click("export");
     assert.match(out, /Orchard/);
     assert.match(out, /read-in-2026/);
