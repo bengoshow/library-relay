@@ -7,3 +7,5 @@ swiftc -module-cache-path build/modules "$dir/RelayFunctions.swift" tests/storag
 cat "$dir/extracted.txt"
 swiftc -module-cache-path build/modules src/Covers.swift tests/CoverChecks.swift -o build/cover-checks
 build/cover-checks
+swiftc -module-cache-path build/modules src/Covers.swift src/GoogleBooks.swift tests/GoogleChecks.swift -o build/google-checks
+build/google-checks

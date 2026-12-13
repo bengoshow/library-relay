@@ -2,8 +2,8 @@ set -eu
 npx tsc
 app="build/Library Relay.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
-swiftc -parse-as-library -module-cache-path build/modules src/main.swift src/Covers.swift -o "$app/MacOS/Relay"
-cp build/app.js src/index.html src/style.css node_modules/papaparse/papaparse.min.js fixtures/demo.json "$app/Resources/"
+swiftc -parse-as-library -module-cache-path build/modules src/main.swift src/Covers.swift src/GoogleBooks.swift -o "$app/MacOS/Relay"
+cp src/poweredby.png build/app.js src/index.html src/style.css node_modules/papaparse/papaparse.min.js fixtures/demo.json "$app/Resources/"
 cat > "$app/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

@@ -28,6 +28,14 @@ Use **Review → Find covers** to preview the missing covers in the current filt
 
 Open a book to see a larger image. Use **Add local cover** or **Replace cover** for a JPEG, PNG or HEIC file. The app stores a JPEG thumbnail for the work in its local database. Covers may show a different edition. Missing or ambiguous matches retain an initial. Removing artwork does not change your reading decisions. Reset also clears artwork. Full JSON exports omit cached images.
 
+### Optional Google Books covers
+
+In Review, open an uncovered book and choose **Paste WorldCat link**. Library Relay extracts the OCLC number locally. Confirm to send that number alone to [Google Books](https://developers.google.com/books/docs/dynamic-links). It never contacts WorldCat. ISBN lookups also work without a key.
+
+For title and author searches, sign in to [Google Cloud](https://console.cloud.google.com/apis/library/books.googleapis.com) with a personal account. Select or create a personal project, enable Books API and open [Credentials](https://console.cloud.google.com/apis/credentials). Create an API key restricted to Books API only. Keep it in a password manager. In **Settings → Google Books covers → Enter session key**, paste it directly into the secure Mac prompt. Clear it in Settings or quit. It stays out of the web view, database and exports.
+
+Use **Search Google Books** for one book or check the optional fallback in **Find covers** before confirming a batch. Google can see your IP address and infer reading interests from the ISBN or title and author. The app requests thumbnails with Google volume IDs. The fallback runs after a successful Open Library lookup with no result. Only a single confident result is applied automatically. Open books marked **Cover choices available** to pick an edition. Google artwork lasts until its cache limit, up to 24 hours, or until quit. Click it to open Google Books in your browser. For lasting artwork, use a local image.
+
 ## Privacy, recovery and limitations
 
 All app data lives in ~/Library/Application Support/Library Relay. Quit, then copy this directory to a private, local backup. To restore, quit and preserve the current folder before replacing it with the backed-up copy. The SQLite database is protected by file permissions, not an additional encryption layer. Settings exports full JSON including private Goodreads fields. Keep that export private. Reset deletes the app records and disconnects the source. It leaves original inputs, exports, backups, browser sessions and login-item settings alone. Disable launch at login separately. Disconnect website sessions in the browser.

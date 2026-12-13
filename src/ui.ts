@@ -79,6 +79,183 @@ function loanDate(l: Loan) {
 type CoverQuery = { work: string; title: string; author: string; isbn: string };
 let covers: Record<string, string> = {};
 let pendingCovers: CoverQuery[] = [];
+type GoogleOption = {
+  id: string;
+  image: string;
+  expires: number;
+  label: string;
+  exact: boolean;
+};
+let googleEnabled = false;
+const googleArt = new Map<string, GoogleOption>();
+const editions = new Map<string, GoogleOption[]>();
+const branding =
+  '<img src="poweredby.png" alt="Powered by Google" width="62" height="30">';
+function googleSettings() {
+  return demo
+    ? ""
+    : `<section class="panel"><h3>Google Books covers</h3>
+ <p>Paste a WorldCat link in Review or look up an ISBN without a key. For title and author searches, select a personal Google Cloud project, enable Books API, then create a key in Credentials and restrict it to Books API.</p>
+ <p>${googleEnabled ? "Key entered for this session." : "No key entered."} Keys and Google thumbnails are temporary. Searches require confirmation.</p>
+ <div class="actions">${btn("googleSetup", "Open Google Cloud")}${btn("googleKey", googleEnabled ? "Replace session key" : "Enter session key")}${googleEnabled ? btn("googleClear", "Clear key") : ""}</div></section>`;
+}
+function oclcNumber(raw: string) {
+  const input = raw.trim();
+  if (/^[1-9]\d{0,14}$/.test(input)) return input;
+  try {
+    const u = new URL(input);
+    if (
+      u.protocol !== "https:" ||
+      !["search.worldcat.org", "www.worldcat.org", "worldcat.org"].includes(
+        u.hostname,
+      ) ||
+      u.port ||
+      u.username ||
+      u.password
+    )
+      return "";
+    const id = u.pathname.match(
+      /^\/(?:[a-z]{2}(?:-[A-Za-z]{2})?\/)?(?:title\/(?:[^/]+\/oclc\/)?|oclc\/)([1-9]\d{0,14})\/?$/,
+    )?.[1];
+    return id && u.searchParams.getAll("oclcNum").every((v) => v === id)
+      ? id
+      : "";
+  } catch {
+    return "";
+  }
+}
+function googleQuery(q: CoverQuery) {
+  return q.isbn
+    ? { isbn: q.isbn }
+    : googleEnabled && q.author
+      ? { title: q.title, author: q.author }
+      : null;
+}
+function googleImage(g: GoogleOption, large = false) {
+  return `<button class="googleArt" data-action="googleLink:${g.id}" data-until="${g.expires}" title="Open in Google Books"><img class="${large ? "largeCover" : "cover"}" alt="View cover on Google Books" src="${esc(g.image)}">${branding}</button>`;
+}
+function expireGoogle() {
+  const now = Date.now();
+  for (const [work, g] of googleArt)
+    if (g.expires <= now) googleArt.delete(work);
+  for (const [work, items] of editions) {
+    const valid = items.filter((g) => g.expires > now);
+    if (valid.length) editions.set(work, valid);
+    else editions.delete(work);
+  }
+  document.querySelectorAll<HTMLElement>("[data-until]").forEach((el) => {
+    if (Number(el.dataset.until) <= now) el.replaceWith("Cover expired");
+  });
+}
+function googleButtons(l: Loan, i: number) {
+  if (covers[l.work]) return "";
+  const query = googleQuery(queryFor(l));
+  return (
+    btn("googlePaste:" + i, "Paste WorldCat link", "link") +
+    (query ? btn("googlePreview:" + i, "Search Google Books", "link") : "") +
+    (editions.has(l.work) ? btn("googlePick:" + i, "Choose edition") : "") +
+    (googleArt.has(l.work)
+      ? btn("googleRemove:" + i, "Clear temporary cover", "link")
+      : "")
+  );
+}
+async function googleLookup(query: object): Promise<GoogleOption[] | string> {
+  const raw = await bridge("googleBooks", JSON.stringify(query));
+  if (raw === "key")
+    return "Check your session key and Books API access in Settings.";
+  if (raw === "limited") return "Google Books limited requests. Try later.";
+  if (!raw || raw === "unavailable")
+    return "Google Books is unavailable. Try later.";
+  const results: GoogleOption[] = JSON.parse(raw);
+  const items = results.filter(
+    (g) => g.expires > Date.now() && /^[a-zA-Z0-9_-]{1,64}$/.test(g.id),
+  );
+  for (const g of items)
+    window.setTimeout(expireGoogle, g.expires - Date.now() + 1);
+  return items;
+}
+function picker(l: Loan, i: number) {
+  const items = editions.get(l.work) ?? [];
+  popup(
+    `<h2>Choose a cover for ${esc(l.title)}</h2><p>Check the edition. Google covers last until expiry or app quit. Click a cover to open Google Books.</p>` +
+      items
+        .map(
+          (g) =>
+            `<article data-until="${g.expires}">${googleImage(g, true)}<div class="grow"><p>${esc(g.label)}</p>${btn("googleChoose:" + i + ":" + g.id, "Use this cover")}</div></article>`,
+        )
+        .join("") +
+      (items.length
+        ? ""
+        : "<p>No usable Google cover found. Try a different WorldCat link or add a local image.</p>"),
+  );
+  dialog.scrollTop = 0;
+}
+async function googleAction(cmd: string, id: string, choice: string) {
+  if (demo) return;
+  expireGoogle();
+  if (cmd === "googleKey" || cmd === "googleClear") {
+    const status = await bridge(cmd);
+    if (status === "invalid")
+      return notice("Check the key format and try again.");
+    googleEnabled = status === "on";
+    render();
+    return;
+  }
+  if (cmd === "googleSetup" || cmd === "googleLink") {
+    await bridge(cmd, id);
+    return;
+  }
+  const i = Number(id),
+    l = state.loans[i];
+  if (!l || covers[l.work] || !dialog.open) return;
+  if (cmd === "googlePaste") {
+    popup(
+      `<h2>Paste a WorldCat link</h2><label>WorldCat URL or OCLC number<input id="oclc" autocomplete="off"></label><p>Only the OCLC number goes to Google Books. Google sees your IP address. WorldCat is not contacted.</p><p role="alert" id="oclcError"></p>${btn("googleOCLC:" + i, "Find on Google Books", "primary")}`,
+    );
+    get("#oclc").focus();
+    return;
+  }
+  if (cmd === "googlePick") {
+    picker(l, i);
+    return;
+  }
+  if (cmd === "googleChoose" || cmd === "googleRemove") {
+    if (cmd === "googleChoose") {
+      const g = editions.get(l.work)?.find((g) => g.id === choice);
+      if (!g) return picker(l, i);
+      googleArt.set(l.work, g);
+    } else googleArt.delete(l.work);
+    editions.delete(l.work);
+    render();
+    review(l, i);
+    return;
+  }
+  const query = googleQuery(queryFor(l));
+  if (cmd === "googlePreview" && query) {
+    popup(
+      `<h2>Search Google Books</h2><p>Send ${esc(query.isbn ? "ISBN " + query.isbn : query.title + " · " + query.author)} to Google Books? Google sees your IP address.</p>${btn("googleSearch:" + i, "Search now", "primary")}`,
+    );
+    return;
+  }
+  if (cmd !== "googleOCLC" && cmd !== "googleSearch") return;
+  const oclc = cmd === "googleOCLC" ? oclcNumber(val("oclc")) : "";
+  if (cmd === "googleOCLC" && !oclc) {
+    get("#oclcError").textContent =
+      "Enter a WorldCat title link or numeric OCLC number.";
+    return;
+  }
+  const request = oclc ? { oclc } : query;
+  if (!request) return;
+  dialog.innerHTML =
+    "<p>Searching Google Books…</p>" + btn("stopCovers", "Cancel");
+  const items = await googleLookup(request);
+  if (!dialog.open) return;
+  if (typeof items === "string") return popup("<p>" + items + "</p>");
+  if (items.length) editions.set(l.work, items);
+  else editions.delete(l.work);
+  picker(l, i);
+}
+
 function queryFor(l: Loan): CoverQuery {
   const book = match(state, l).book;
   return {
@@ -96,6 +273,7 @@ function candidates() {
       excluded ||
       (d && d.choice !== "Defer") ||
       covers[l.work] ||
+      googleArt.has(l.work) ||
       (filter && !norm(l.title + " " + l.author).includes(norm(filter)))
     )
       continue;
@@ -106,6 +284,8 @@ function candidates() {
 }
 function coverArt(l: Loan, large = false) {
   const jpeg = !demo && covers[l.work];
+  const g = !demo && googleArt.get(l.work);
+  if (!jpeg && g && g.expires > Date.now()) return googleImage(g, large);
   return jpeg
     ? '<img class="' +
         (large ? "largeCover" : "cover") +
@@ -135,6 +315,9 @@ function previewCovers() {
     "<h2>Find " +
       pendingCovers.length +
       " covers</h2><p>Send only the listed public book details to Open Library. Your IP address will be visible to the service. Covers are saved on this Mac. Editions may differ.</p>" +
+      (pendingCovers.some(googleQuery)
+        ? '<label><input type="checkbox" id="googleFallback"> If Open Library finds no cover, also send the ISBN or, with a session key, the listed title and author to Google Books. Google sees your IP address. Google covers expire by app quit.</label>'
+        : "<p>Enter a session key in Settings to also search Google Books by title and author.</p>") +
       btn("fetchCovers", "Find covers now", "primary") +
       "<ol>" +
       pendingCovers
@@ -160,6 +343,9 @@ async function fetchCovers() {
     JSON.stringify(candidates()) !== JSON.stringify(pendingCovers)
   )
     return;
+  const fallback = get<HTMLInputElement>("#googleFallback")?.checked;
+  let temporary = 0,
+    choices = 0;
   const batch = pendingCovers;
   pendingCovers = [];
   let saved = 0,
@@ -197,8 +383,29 @@ async function fetchCovers() {
     }
     checkedCount++;
     if (data) {
+      editions.delete(q.work);
       covers[q.work] = data;
       saved++;
+    } else if (fallback && dialog.open) {
+      const query = googleQuery(q);
+      if (!query) continue;
+      const items = await googleLookup(query);
+      if (!dialog.open) {
+        reason = "Stopped.";
+        break;
+      }
+      editions.delete(q.work);
+      if (typeof items === "string") {
+        reason = items;
+        break;
+      }
+      if (items.length === 1 && items[0].exact) {
+        googleArt.set(q.work, items[0]);
+        temporary++;
+      } else if (items.length) {
+        editions.set(q.work, items);
+        choices++;
+      }
     }
   }
   dialog.close();
@@ -206,7 +413,9 @@ async function fetchCovers() {
   notice(
     saved +
       " covers saved · " +
-      (checkedCount - saved - failures) +
+      (temporary ? temporary + " temporary · " : "") +
+      (choices ? choices + " with editions to choose · " : "") +
+      (checkedCount - saved - failures - temporary - choices) +
       " without a confident match. " +
       (failures ? failures + " errors. " : "") +
       reason,
@@ -229,7 +438,7 @@ function card(l: Loan) {
               ? "Check reread"
               : "Check manually"
         : d?.choice || c.bucket);
-  return `<article>${coverArt(l)}<div class="grow"><h3>${esc(l.title)}</h3><p>${esc(l.author || "Unknown author")} · ${esc(l.format || "Unknown format")}</p><small>IndyPL · ${loanDate(l)} · ${esc(c.reason)} (${c.confidence})</small><br><small>Goodreads · ${m.label}${m.book ? " · " + esc(m.book["Exclusive Shelf"]) + " " + esc(m.book.Bookshelves || "") : ""}</small>
+  return `<article>${coverArt(l)}<div class="grow"><h3>${esc(l.title)}</h3>${!demo && editions.has(l.work) && !covers[l.work] ? "<small>Cover choices available in Review</small>" : ""}<p>${esc(l.author || "Unknown author")} · ${esc(l.format || "Unknown format")}</p><small>IndyPL · ${loanDate(l)} · ${esc(c.reason)} (${c.confidence})</small><br><small>Goodreads · ${m.label}${m.book ? " · " + esc(m.book["Exclusive Shelf"]) + " " + esc(m.book.Bookshelves || "") : ""}</small>
  ${approved ? "<p>Finished " + (d.date || "date unknown") + (d.approx ? " (approx.)" : "") + " · " + (shelf || "No yearly shelf") + "</p>" : ""}
  ${p ? "<small>" + esc(p.batch) + " · " + (p.isbn || "No ISBN") + "</small>" : ""}</div><span class="tag ${m.ambiguous || c.bucket === "Uncertain" ? "warn" : ""}">${tag}</span>${btn("review:" + i, d ? "Details" : "Review")}</article>`;
 }
@@ -241,7 +450,7 @@ function settings() {
  <div class="actions">${btn("prefs", "Save settings", "primary")}${!demo ? btn("toggle", startup ? "Disable launch at login" : "Launch at login") : ""}${state.source ? btn("detach", "Disconnect source") : ""}</div>
  <small>The cutoff uses checkout dates when returns are missing. Changes to the start date apply on the next import. Saved loans stay in History.</small></section>
  <section class="panel"><h3>Classification rules</h3><p>Open a book to preview a rule. Your individual decisions take priority.</p>${state.rules.map((r, i) => "<p>" + r.field + " · " + esc(r.value) + " → " + r.bucket + " " + btn("remove:" + i, "Remove") + "</p>").join("")}</section>
- <section class="panel"><h3>Data &amp; recovery</h3><p>Exports may contain personal data. Save them in a private local folder.</p><div class="actions">${btn("all", "All records · JSON")}${btn("new", "Latest new loans · CSV")}${btn("allcsv", "All loans · CSV")}${btn("reset", "Reset local library", "danger")}</div><h3>Recent errors</h3>${state.errors.map((e) => "<p>" + esc(e) + "</p>").join("") || "<p>No errors logged.</p>"}</section>`;
+ ${googleSettings()}<section class="panel"><h3>Data &amp; recovery</h3><p>Exports may contain personal data. Save them in a private local folder.</p><div class="actions">${btn("all", "All records · JSON")}${btn("new", "Latest new loans · CSV")}${btn("allcsv", "All loans · CSV")}${btn("reset", "Reset local library", "danger")}</div><h3>Recent errors</h3>${state.errors.map((e) => "<p>" + esc(e) + "</p>").join("") || "<p>No errors logged.</p>"}</section>`;
 }
 function render() {
   const groups = state.loans.map((l) => ({ l, ...inspectLoan(state, l) }));
@@ -303,7 +512,7 @@ const dates =
   '<label>Finished on <input type="date" id="date"> (optional)</label><label><input type="checkbox" id="approx"> Use the return date where available. Checkout dates are never used.</label>';
 function review(l: Loan, i: number) {
   const { m, c, d, p, shelf, approved } = inspectLoan(state, l);
-  popup(`${!demo && covers[l.work] ? coverArt(l, true) : ""}<h2>${esc(l.title)}</h2>${demo ? "" : '<div class="actions">' + btn("localCover:" + i, covers[l.work] ? "Replace cover" : "Add local cover", "link") + (covers[l.work] ? btn("removeCover:" + i, "Remove cover", "link") : "") + "</div>"}<p>${esc(l.author)} · ${esc(l.format)} · ${esc(l.audience || "Unknown audience")}</p><p>${c.bucket} · ${esc(c.reason)} · ${c.confidence} confidence</p><p>${loanDate(l)} · ISBN ${l.isbn || "—"}</p>
+  popup(`${!demo && (covers[l.work] || googleArt.has(l.work)) ? coverArt(l, true) : ""}<h2>${esc(l.title)}</h2>${demo ? "" : '<div class="actions">' + btn("localCover:" + i, covers[l.work] ? "Replace cover" : "Add local cover", "link") + (covers[l.work] ? btn("removeCover:" + i, "Remove cover", "link") : googleButtons(l, i)) + "</div>"}<p>${esc(l.author)} · ${esc(l.format)} · ${esc(l.audience || "Unknown audience")}</p><p>${c.bucket} · ${esc(c.reason)} · ${c.confidence} confidence</p><p>${loanDate(l)} · ISBN ${l.isbn || "—"}</p>
  <p>Goodreads · ${m.label}</p>${m.book ? `<p>${esc(m.book.Title)} · ${esc(m.book["Exclusive Shelf"])} · ${esc(m.book.Bookshelves || "")}<br>Read count ${esc(m.book["Read Count"] || "—")} · Date ${esc(m.book["Date Read"] || "—")}</p>${approved ? "<p>Check the existing read status and " + (shelf ? "add only " + shelf : "confirm the completion year") + " manually. Preserve reviews and previous reads.</p>" : ""}${btn("book:" + i, "Open existing book")}` : ""}
  ${p ? `<p>${p.stage} · ${p.date || "No date"} · ${p.shelf || "No year"}</p>${p.stage !== "Verified" ? btn("submit:" + i, "Mark submitted") + btn("failed:" + i, "Mark failed") + (["Failed", "Exported"].includes(p.stage) ? btn("revoke:" + i, "Reopen decision") : "") : ""}` : dates.replace('id="date"', 'id="date" value="' + (d?.date || "") + '"').replace('id="approx"', 'id="approx" ' + (!l.returned ? "disabled" : d?.approx ? "checked" : "")) + '<div class="actions">' + choices.map((ch, n) => btn("choose:" + i + ":" + n, ch, n === 0 ? "primary" : "")).join("") + "</div>" + (d ? btn("undo:" + i, "Undo decision") : "") + (m.book && approved ? btn("manual:" + i, "Record manual submission") : "")}
  <hr><h3>Classification rule</h3><div class="actions"><select aria-label="Rule field" id="field">${[
@@ -325,6 +534,7 @@ async function persist(op = "save") {
 async function act(action: string) {
   if (action === "stopCovers") {
     dialog.close();
+    await bridge("googleCancel");
     return;
   }
   if (busy) return;
@@ -338,6 +548,10 @@ async function act(action: string) {
   try {
     let op = "save",
       message = "";
+    if (cmd.startsWith("google")) {
+      await googleAction(cmd, id, n);
+      return;
+    }
     switch (cmd) {
       case "covers":
         if (!demo && page === 1) previewCovers();
@@ -350,6 +564,8 @@ async function act(action: string) {
         if (demo || !l) return;
         const image = await bridge(cmd, JSON.stringify(queryFor(l)));
         if (image === null) return;
+        editions.delete(l.work);
+        googleArt.delete(l.work);
         if (image) covers[l.work] = image;
         else delete covers[l.work];
         dialog.close();
@@ -735,7 +951,12 @@ async function act(action: string) {
         return;
     }
     if (!["page", "search", "demo", "toggle"].includes(cmd)) await persist(op);
-    if (op === "reset" && !demo) covers = {};
+    if (op === "reset" && !demo) {
+      covers = {};
+      googleEnabled = false;
+      googleArt.clear();
+      editions.clear();
+    }
     dialog.close();
     render();
     if (message) notice(message);
@@ -797,6 +1018,11 @@ async function boot() {
   if (raw) state = JSON.parse(raw);
   if (state.version !== 1) throw Error();
   await reloadCovers();
+  googleEnabled = (await bridge("googleStatus")) === "on";
+  document.addEventListener("visibilitychange", expireGoogle);
+  dialog.addEventListener("cancel", () => {
+    if (busy) void bridge("googleCancel");
+  });
   startup = (await bridge("startup")) === "on";
   render();
   document.addEventListener("click", (e) => {

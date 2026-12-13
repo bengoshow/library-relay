@@ -162,6 +162,8 @@ func fingerprint(_ files: [URL]) throws -> String {
 class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate,
   NSWindowDelegate
 {
+  private var googleTask: Task<Void, Never>?
+  private var booksKey: String?
   static let delegate = Relay()
   static func main() {
     let app = NSApplication.shared
@@ -270,6 +272,46 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     do {
       var out = "ok"
       switch op {
+      case "googleStatus", "googleKey", "googleClear":
+        if op == "googleClear" { booksKey = nil }
+        if op == "googleKey" {
+          let alert = NSAlert()
+          alert.messageText = "Use Google Books for this session"
+          alert.informativeText = "Enter a personal key restricted to Books API. The key stays in memory until you clear it or quit. Only confirmed searches use it."
+          let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 26))
+          alert.accessoryView = field
+          alert.window.initialFirstResponder = field
+          alert.addButton(withTitle: "Use key")
+          alert.addButton(withTitle: "Cancel")
+          if alert.runModal() == .alertFirstButtonReturn {
+            let key = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard key.range(of: #"^[A-Za-z0-9_-]{20,180}$"#, options: .regularExpression) != nil else {
+              replyHandler("invalid", nil)
+              return
+            }
+            booksKey = key
+          }
+        }
+        out = booksKey == nil ? "off" : "on"
+      case "googleLink":
+        guard GoogleBooks.validID(value) else { throw Failure.invalid }
+        NSWorkspace.shared.open(URL(string: "https://books.google.com/books?id=" + value)!)
+      case "googleSetup":
+        NSWorkspace.shared.open(URL(string: "https://console.cloud.google.com/apis/library/books.googleapis.com")!)
+      case "googleCancel": googleTask?.cancel()
+      case "googleBooks":
+        let query = try JSONDecoder().decode(GoogleQuery.self, from: Data(value.utf8))
+        let key = booksKey
+        googleTask = Task { @MainActor in
+          defer { googleTask = nil }
+          do {
+            let results = try await GoogleBooks.shared.lookup(query, key: key)
+            replyHandler(String(decoding: try JSONEncoder().encode(results), as: UTF8.self), nil)
+          } catch GoogleFailure.key { replyHandler("key", nil) }
+          catch GoogleFailure.limited { replyHandler("limited", nil) }
+          catch { replyHandler("unavailable", nil) }
+        }
+        return
       case "covers":
         let works = try JSONDecoder().decode([String].self, from: Data(value.utf8))
         var images = [String: String]()
@@ -395,6 +437,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
 
           try put("state", value)
           try execute("COMMIT")
+          if op == "reset" { booksKey = nil }
           pending = nil
           pendingStamp = nil
         } catch {

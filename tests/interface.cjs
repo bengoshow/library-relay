@@ -38,7 +38,32 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     );
     const images = {},
       requests = [];
+    const searches = [];
+    let mode = "pick",
+      cancelSearch;
     await page.exposeFunction("fake", async ({ op, value }) => {
+      if (op === "googleKey") return "on";
+      if (op === "googleCancel") {
+        cancelSearch?.("unavailable");
+        return "ok";
+      }
+      if (op === "googleBooks") {
+        if (mode === "pending")
+          return new Promise((resolve) => {
+            cancelSearch = resolve;
+          });
+        searches.push(JSON.parse(value));
+        if (mode === "limited") return "limited";
+        return JSON.stringify(
+          (mode === "pick" ? ["one", "two"] : ["one"]).map((id) => ({
+            id,
+            label: "<Edition> " + id,
+            image: "data:image/jpeg;base64," + remoteImage,
+            exact: mode === "exact",
+            expires: Date.now() + (mode === "expire" ? 500 : 60000),
+          })),
+        );
+      }
       if (op === "load") return saved;
       if (op === "covers") return JSON.stringify(images);
       if (op === "reset") for (const k in images) delete images[k];
@@ -94,6 +119,61 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await click("page:1");
     assert.equal(requests.length, 0);
     const beforeCovers = saved;
+    await click("review:0");
+    await click("googlePaste:0");
+    for (const link of [
+      "https://search.worldcat.org.evil/title/123",
+      "https://search.worldcat.org/title/123?oclcNum=321",
+    ]) {
+      await page.fill("#oclc", link);
+      await click("googleOCLC:0");
+      assert.match(await text(), /numeric OCLC/);
+    }
+    assert.equal(searches.length, 0);
+    await page.fill(
+      "#oclc",
+      "https://search.worldcat.org/title/123?oclcNum=123&ignored=private",
+    );
+    await click("googleOCLC:0");
+    assert.deepEqual(searches, [{ oclc: "123" }]);
+    assert.match(await text(), /<Edition> two/);
+    await click("googleChoose:0:two");
+    assert.equal(
+      await page
+        .locator("dialog button.googleArt img[alt='Powered by Google']")
+        .count(),
+      1,
+    );
+    await click("googleRemove:0");
+    await click("close");
+    await click("page:5");
+    await click("googleKey");
+    await click("page:1");
+    await click("review:6");
+    await click("googlePreview:6");
+    await click("close");
+    assert.equal(searches.length, 1);
+    mode = "pending";
+    await click("review:6");
+    await click("googlePreview:6");
+    await page.locator('[data-action="googleSearch:6"]').click();
+    await click("stopCovers");
+    assert.equal(await page.locator("dialog[open]").count(), 0);
+    mode = "limited";
+    await click("review:6");
+    await click("googlePreview:6");
+    await click("googleSearch:6");
+    assert.match(await text(), /limited requests/);
+    await click("close");
+    mode = "expire";
+    await click("review:6");
+    await click("googlePreview:6");
+    await click("googleSearch:6");
+    await page
+      .locator("dialog button.googleArt")
+      .waitFor({ state: "detached", timeout: 3000 });
+    await click("close");
+    mode = "pick";
     await page.locator('[data-action="covers"]').press("Enter");
     await page.waitForSelector("dialog[open]");
     assert.equal(requests.length, 0);
@@ -109,6 +189,29 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     assert.equal(await page.locator("img.cover").count(), 3);
     await click("review:0");
     await click("localCover:0");
+    assert.equal(searches.length, 3);
+    await click("covers");
+    assert.equal(await page.isChecked("#googleFallback"), false);
+    await page.check("#googleFallback");
+    await click("fetchCovers");
+    assert.deepEqual(requests.splice(4), ["Glass Moons"]);
+    assert.deepEqual(
+      searches.slice(1),
+      Array(3).fill({ title: "Glass Moons", author: "Sal Alton" }),
+    );
+    assert.match(await text(), /Cover choices available/);
+    await click("review:6");
+    await click("googlePick:6");
+    await click("googleChoose:6:two");
+    await click("googleRemove:6");
+    await click("close");
+    mode = "exact";
+    await click("covers");
+    await page.check("#googleFallback");
+    await click("fetchCovers");
+    assert.deepEqual(requests.splice(4), ["Glass Moons"]);
+    assert.equal(await page.locator("article button.googleArt").count(), 1);
+    assert.equal(saved, beforeCovers);
     await page.reload();
     await click("page:1");
     assert.equal(requests.length, 4);
