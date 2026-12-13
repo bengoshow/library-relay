@@ -1,0 +1,239 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  fs = require("node:fs"),
+  Papa = require("papaparse");
+const api = new Function(
+  "Papa",
+  fs.readFileSync("build/app.js", "utf8").split("const bridge =")[0] +
+    ";return {fresh,ingest,snapshot,inspectLoan,day,classify,plan,match,csv,isbn,due,normalize}",
+)(Papa);
+const {
+  fresh,
+  ingest,
+  snapshot,
+  inspectLoan,
+  classify,
+  plan,
+  match,
+  csv,
+  isbn,
+  due,
+  normalize,
+} = api;
+const demo = fs.readFileSync("fixtures/demo.json", "utf8");
+const book = {
+  title: "Signal Fields",
+  author: "M. Lake",
+  returned: "2026-01-01",
+  audience: "Adult",
+  format: "Book",
+  isbn: "0306406152",
+};
+const gr =
+  'Book Id,Title,Author,Exclusive Shelf,ISBN,My Review,Bookshelves,Date Read\r\n1,"Sky, Red",C D,read,"=""0306406152""","hello,\nworld",read-in-2026,2026/01/01';
+const add = (s, ...rows) => ingest(s, JSON.stringify(rows));
+const approve = (s) =>
+  s.loans.forEach(
+    (l) =>
+      (s.decisions[l.key] = { choice: "Finished", date: "", approx: false }),
+  );
+test("demo classifications, rule, title override and idempotency", () => {
+  const s = fresh();
+  ingest(s, demo);
+  ingest(s, demo);
+  assert.deepEqual(
+    s.loans.map((l) => classify(s, l).bucket),
+    [
+      "Eligible",
+      "Eligible",
+      "Eligible",
+      "Children’s",
+      "Children’s",
+      "Non-book",
+      "Uncertain",
+    ],
+  );
+  assert.equal(s.recent.length, 0);
+  s.rules.push({ field: "title", value: s.loans[3].title, bucket: "Eligible" });
+  assert.equal(inspectLoan(s, s.loans[3]).eligible, true);
+  s.decisions[s.loans[3].key] = { choice: "Not mine" };
+  assert.equal(inspectLoan(s, s.loans[3]).excluded, true);
+});
+test("pages, drift, renewals, missing dates, partial and expired pages", () => {
+  const s = fresh(),
+    items = Array.from({ length: 50 }, (_, i) => ({ ...book, loanId: i + 1 }));
+  const load = (page) =>
+    ingest(s, JSON.stringify({ pages: [{ items, next: true }, page] }));
+  load({
+    items: [items[0], { ...book, loanId: 100, returned: null }],
+    next: false,
+  });
+  assert.equal(s.loans.length, 51);
+  assert.equal(inspectLoan(s, s.loans[50]).eligible, false);
+  add(
+    s,
+    { ...book, loanId: 100, renewals: 2 },
+    { ...book, loanId: 101, returned: "2025-12-31" },
+  );
+  assert.equal(s.loans.length, 51);
+  const saved = structuredClone(s);
+  for (const bad of [
+    { error: "expired" },
+    { items, next: true },
+    { items: [], next: false },
+  ])
+    assert.throws(() => load(bad));
+  assert.throws(() => ingest(s, "<html>login</html>"));
+  assert.throws(() => add(s, { ...book, returned: "2026-02-31" }));
+  assert.deepEqual(s, saved);
+});
+test("reject wrong import type and changed identity", () => {
+  const s = fresh();
+  assert.throws(() => ingest(s, gr));
+  add(s, { ...book, loanId: 2 });
+  assert.throws(() => add(s, { ...book, loanId: 2, isbn: "9780140328721" }));
+});
+test("CSV BOM, multiline, Excel ISBN, no overwrite or title-only match", () => {
+  const s = fresh();
+  snapshot(s, "\uFEFF" + gr);
+  assert.equal(s.books[0]["My Review"], "hello,\nworld");
+  assert.equal(isbn(book.isbn), "9780306406157");
+  assert.equal(isbn("9780306406158"), "");
+  add(s, book, { ...book, title: "Sky, Red", author: "Other", isbn: "" });
+  approve(s);
+  assert.equal(match(s, s.loans[0]).label, "ISBN");
+  assert.equal(match(s, s.loans[1]).ambiguous, true);
+  assert.equal(plan(s).rows.length, 0);
+  assert.throws(() => snapshot(s, gr.replace('1,"Sky', '2,"Sky')));
+});
+test("rereads and editions, repeat exports and reconciliation", () => {
+  const s = fresh();
+  snapshot(s, gr.replace("0306406152", ""));
+  add(
+    s,
+    book,
+    { ...book, returned: "2026-03-01" },
+    { ...book, catalogId: "2", title: "Signal Fields: Deluxe" },
+  );
+  assert.equal(plan(s).rows.length, 0);
+  approve(s);
+  const first = plan(s);
+  assert.equal(first.rows.length, 1);
+  assert.equal(first.rows[0]["Date Read"], "");
+  assert.ok(!csv(first.rows).includes("Rating"));
+  s.pubs.push(...first.pubs);
+  assert.equal(plan(s).rows.length, 0);
+  snapshot(s, gr);
+  assert.equal(s.pubs[0].stage, "Verified");
+});
+test("scheduling, retry cap, disabled checks", () => {
+  const s = fresh();
+  s.source = true;
+  s.last = 100;
+  assert.equal(due(s), 86400100);
+  s.failures = 1;
+  s.attempt = 101;
+  assert.equal(due(s), 60101);
+  s.failures = 100;
+  assert.equal(due(s), 3600101);
+  s.hours = 0;
+  assert.equal(due(s), 0);
+});
+test("conservative metadata, missing dates and ambiguity", () => {
+  const s = fresh();
+  snapshot(s, gr + '\r\n2,"Sky, Red",C D,read,,,,');
+  assert.ok(
+    match(s, normalize({ ...book, title: "Sky, Red", author: "C D" }))
+      .ambiguous,
+  );
+  assert.equal(
+    classify(s, normalize({ ...book, audience: "Young Adult" })).bucket,
+    "Uncertain",
+  );
+  assert.equal(
+    classify(s, normalize({ ...book, subjects: "Speculative fiction" })).bucket,
+    "Eligible",
+  );
+  assert.equal(
+    classify(s, normalize({ ...book, format: "Comic", audience: "" })).bucket,
+    "Uncertain",
+  );
+});
+test("multi-file print import with split pages, repeat, partial file rejection", () => {
+  const s = fresh();
+  const pages = [
+    "Borrowing History\nSignal Fields\nby Lake, Mira",
+    "Book, 2025\nReturned Oct 1, 2026",
+  ];
+  const load = (docs) => ingest(s, "RELAY_PRINT:" + JSON.stringify(docs));
+  load([pages, pages]);
+  assert.equal(s.loans.length, 1);
+  assert.equal(s.loans[0].author, "Mira Lake");
+  assert.equal(s.loans[0].returned, "2026-10-01");
+  const saved = structuredClone(s);
+  assert.throws(() => load([pages, [pages[0]]]));
+  assert.deepEqual(s, saved);
+});
+test("reject print account headers, numbered gaps and empty pages", () => {
+  const s = fresh(),
+    item =
+      "Borrowing History\nSignal Fields\nby Lake, Mira\nBook\nReturned Jan 1, 2026";
+  for (const pages of [
+    [item.replace("Signal Fields", "Patron: Example\nSignal Fields")],
+    [item + "\nPage 1 of 3"],
+    [item + "\n   Page 1 of 3"],
+    [item, "Borrowing History"],
+  ]) {
+    assert.throws(() => ingest(s, "RELAY_PRINT:" + JSON.stringify([pages])));
+    assert.equal(s.last, 0);
+  }
+});
+test("IndyPL table keeps checkout distinct, respects cutoff and protects existing novels", () => {
+  const s = fresh();
+  snapshot(
+    s,
+    "Book Id,Title,Author,Exclusive Shelf\n2,Signal Fields,Mira Lake,read",
+  );
+  const table = (rows) =>
+    "RELAY_PRINT:" + JSON.stringify([["INDY_TABLE:" + JSON.stringify(rows)]]);
+  const input = table([
+    [
+      "Signal Fields A Novel",
+      "Lake, Mira",
+      "Book, 2025",
+      "FIC LAK",
+      "Feb 2, 2026",
+    ],
+    [
+      "Lantern Falls",
+      "Vale, June",
+      "Graphic Novel, 2023",
+      "J GN VAL",
+      "Feb 2, 2026",
+    ],
+    ["Overnight", "M. Lee", "Book, 2018", "FIC LEE", "Dec 31, 2025"],
+    [
+      "The Stair Page 1 of 4",
+      "Allen, Ida",
+      "Book, 2020",
+      "SF ALL",
+      "Jan 1, 2026",
+    ],
+  ]);
+  ingest(s, input);
+  ingest(s, input);
+  assert.equal(s.loans.length, 3);
+  assert.equal(s.recent.length, 0);
+  assert.equal(s.loans[0].checkout, "2026-02-02");
+  assert.equal(s.loans[0].returned, "");
+  assert.equal(match(s, s.loans[0]).book?.Title, "Signal Fields");
+  assert.equal(inspectLoan(s, s.loans[1]).excluded, true);
+  assert.equal(inspectLoan(s, s.loans[2]).eligible, true);
+  approve(s);
+  assert.deepEqual(
+    plan(s).rows.map((x) => x.Title),
+    ["Lantern Falls", "The Stair"],
+  );
+  assert.equal(plan(s).rows[1]["Date Read"], "");
+  assert.throws(() => ingest(s, table([["bad"]])));
+});

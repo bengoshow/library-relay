@@ -1,0 +1,20 @@
+{
+  "name": "library-relay",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "bash package.sh",
+    "check": "tsc --noEmit && eslint src",
+    "test": "npm run build && bash tests/native.sh && node --test tests/*.cjs",
+    "unit": "tsc && node --test tests/relay.cjs"
+  },
+  "devDependencies": {
+    "@types/papaparse": "^5.3.16",
+    "eslint": "^9.39.5",
+    "papaparse": "^5.5.3",
+    "playwright": "^1.58.2",
+    "prettier": "^3.10.2",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.72.1"
+  }
+}

@@ -1,0 +1,22 @@
+node_modules/
+build/
+*.csv
+*.sqlite*
+*.log
+.DS_Store
+*.profile
+private/
+*.pdf
+*.html.bak
+profiles/
+/exports/
+
+# Local project notes, personal input, session files and secrets
+/briefs/
+/STANDARDS.md
+.env
+.env.*
+*.pem
+*.key
+*.sqlite-*
+*.db

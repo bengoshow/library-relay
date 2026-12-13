@@ -1,0 +1,815 @@
+declare const webkit: {
+  messageHandlers: {
+    relay: {
+      postMessage: (data: {
+        op: string;
+        value: string;
+      }) => Promise<string | null>;
+    };
+  };
+};
+const bridge = (op: string, value = "") =>
+  webkit.messageHandlers.relay.postMessage({ op, value });
+const get = <T extends HTMLElement = HTMLElement>(selector: string) =>
+  document.querySelector<T>(selector)!;
+const val = (id: string) => get<HTMLInputElement>("#" + id).value;
+const checked = (id: string) => get<HTMLInputElement>("#" + id).checked;
+const esc = (s: string) =>
+  s
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const btn = (id: string, t: string, cls = "") =>
+  '<button class="' + cls + '" data-action="' + id + '">' + t + "</button>";
+const stamp = (n: number) => (n ? new Date(n).toLocaleString() : "—");
+const dialog = get<HTMLDialogElement>("dialog");
+const sections = [
+  "Overview",
+  "Review",
+  "Excluded",
+  "History",
+  "Exports",
+  "Settings",
+];
+const paths = [
+  "M3 4h7v7H3z M14 4h7v7h-7z M3 15h7v6H3z M14 15h7v6h-7z",
+  "M4 3h16v18H4z M7 12l3 3 7-7",
+  "M4 4h16v16H4z M8 12h8",
+  "M3 12a9 9 0 1 0 2-6L3 8 M3 3v5h5 M12 6v6l4 2",
+  "M12 16V2 M7 7l5-5 5 5 M4 12v9h16v-9",
+  "M3 6h18 M3 12h18 M3 18h18 M7 3v6 M16 9v6 M9 15v6",
+];
+const icon = (d: string) =>
+  '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="' +
+  d +
+  '"/></svg>';
+const art =
+  '<svg aria-hidden="true" viewBox="0 0 260 155"><circle cx="151" cy="76" r="69" fill="#efc780"/><path fill="#225c50" d="M194 140q-5-65 45-109-6 51-38 67 22-17 53-13-16 31-51 29l-5 26M44 135Q0 109 6 78q36 9 38 57"/><g stroke-width="7" stroke-linejoin="round" fill="#fff5dc"><path stroke="#1b5148" d="M207 139H52q-21-14 0-29h155q-8 14 0 29Z"/><path stroke="#b45739" d="M35 105h135q21-14 0-29H35q9 13 0 29Z"/><path stroke="#39556b" d="M189 71H79q-19-13 0-25h110q-8 12 0 25Z"/></g><path stroke="#173d34" stroke-width="2" d="M14 144h230"/><path fill="#bc5939" d="M154 57h14v30l-7-6-7 6z"/></svg>';
+let state = fresh(),
+  page = 0,
+  demo = false,
+  busy = false,
+  startup = false,
+  filter = "",
+  timer = 0;
+function notice(message: string) {
+  clearTimeout(timer);
+  get("[role=status]").textContent = message;
+  timer = window.setTimeout(
+    () => (get("[role=status]").textContent = ""),
+    5500,
+  );
+}
+function popup(content: string) {
+  dialog.innerHTML =
+    content +
+    '<div class="actions">' +
+    btn("close", "Cancel", "link") +
+    "</div>";
+  if (!dialog.open) dialog.showModal();
+}
+function loanDate(l: Loan) {
+  return l.returned
+    ? "Returned " + l.returned
+    : l.checkout
+      ? "Checked out " + l.checkout
+      : "Date unknown";
+}
+type CoverQuery = { work: string; title: string; author: string; isbn: string };
+let covers: Record<string, string> = {};
+let pendingCovers: CoverQuery[] = [];
+function queryFor(l: Loan): CoverQuery {
+  const book = match(state, l).book;
+  return {
+    work: l.work,
+    title: l.title,
+    author: l.author,
+    isbn: l.isbn || isbn(book?.ISBN13 || "") || isbn(book?.ISBN || ""),
+  };
+}
+function candidates() {
+  const queries = new Map<string, CoverQuery>();
+  for (const l of state.loans) {
+    const { excluded, d } = inspectLoan(state, l);
+    if (
+      excluded ||
+      (d && d.choice !== "Defer") ||
+      covers[l.work] ||
+      (filter && !norm(l.title + " " + l.author).includes(norm(filter)))
+    )
+      continue;
+    const q = queryFor(l);
+    if (q.author || q.isbn) queries.set(l.work, q);
+  }
+  return [...queries.values()];
+}
+function coverArt(l: Loan, large = false) {
+  const jpeg = !demo && covers[l.work];
+  return jpeg
+    ? '<img class="' +
+        (large ? "largeCover" : "cover") +
+        '" alt="Cover of ' +
+        esc(l.title) +
+        '" src="data:image/jpeg;base64,' +
+        esc(jpeg) +
+        '">'
+    : '<div class="cover" aria-hidden="true">' + esc(l.title[0]) + "</div>";
+}
+async function reloadCovers() {
+  if (!demo)
+    covers = JSON.parse(
+      (await bridge(
+        "covers",
+        JSON.stringify([...new Set(state.loans.map((l) => l.work))]),
+      )) || "{}",
+    );
+}
+function previewCovers() {
+  pendingCovers = candidates();
+  if (!pendingCovers.length) {
+    notice("No missing covers with enough information in this view.");
+    return;
+  }
+  popup(
+    "<h2>Find " +
+      pendingCovers.length +
+      " covers</h2><p>Send only the listed public book details to Open Library. Your IP address will be visible to the service. Covers are saved on this Mac. Editions may differ.</p>" +
+      btn("fetchCovers", "Find covers now", "primary") +
+      "<ol>" +
+      pendingCovers
+        .map(
+          (q) =>
+            "<li>" +
+            esc(q.title) +
+            " · " +
+            esc(q.author) +
+            (q.isbn ? " · " + q.isbn : "") +
+            "</li>",
+        )
+        .join("") +
+      "</ol>",
+  );
+  dialog.scrollTop = 0;
+}
+async function fetchCovers() {
+  if (
+    !dialog.open ||
+    demo ||
+    !pendingCovers.length ||
+    JSON.stringify(candidates()) !== JSON.stringify(pendingCovers)
+  )
+    return;
+  const batch = pendingCovers;
+  pendingCovers = [];
+  let saved = 0,
+    checkedCount = 0,
+    failures = 0,
+    reason = "";
+  dialog.innerHTML =
+    '<h2>Finding covers</h2><p role="progressbar" id="progress"></p>' +
+    btn("stopCovers", "Stop after this book");
+  for (const q of batch) {
+    if (!dialog.open) {
+      reason = "Stopped.";
+      break;
+    }
+    get("#progress").textContent =
+      "Book " +
+      (checkedCount + 1) +
+      " of " +
+      batch.length +
+      " · " +
+      saved +
+      " saved";
+    const data = await bridge("lookupCover", JSON.stringify(q));
+    if (data === "limited") {
+      reason = "Open Library limited requests. Try later.";
+      break;
+    }
+    if (data === "unavailable") {
+      checkedCount++;
+      if (++failures >= 3) {
+        reason = "Service unavailable. Try later.";
+        break;
+      }
+      continue;
+    }
+    checkedCount++;
+    if (data) {
+      covers[q.work] = data;
+      saved++;
+    }
+  }
+  dialog.close();
+  render();
+  notice(
+    saved +
+      " covers saved · " +
+      (checkedCount - saved - failures) +
+      " without a confident match. " +
+      (failures ? failures + " errors. " : "") +
+      reason,
+  );
+}
+
+function card(l: Loan) {
+  const i = state.loans.indexOf(l),
+    { c, m, d, p, shelf, ready, approved, prior } = inspectLoan(state, l);
+  const tag =
+    p?.stage ||
+    (ready
+      ? "Ready to export"
+      : approved
+        ? !state.snapshot
+          ? "Needs snapshot"
+          : m.book
+            ? "Shelf checklist"
+            : prior
+              ? "Check reread"
+              : "Check manually"
+        : d?.choice || c.bucket);
+  return `<article>${coverArt(l)}<div class="grow"><h3>${esc(l.title)}</h3><p>${esc(l.author || "Unknown author")} · ${esc(l.format || "Unknown format")}</p><small>IndyPL · ${loanDate(l)} · ${esc(c.reason)} (${c.confidence})</small><br><small>Goodreads · ${m.label}${m.book ? " · " + esc(m.book["Exclusive Shelf"]) + " " + esc(m.book.Bookshelves || "") : ""}</small>
+ ${approved ? "<p>Finished " + (d.date || "date unknown") + (d.approx ? " (approx.)" : "") + " · " + (shelf || "No yearly shelf") + "</p>" : ""}
+ ${p ? "<small>" + esc(p.batch) + " · " + (p.isbn || "No ISBN") + "</small>" : ""}</div><span class="tag ${m.ambiguous || c.bucket === "Uncertain" ? "warn" : ""}">${tag}</span>${btn("review:" + i, d ? "Details" : "Review")}</article>`;
+}
+function settings() {
+  return `<section class="panel"><h3>Local checks</h3><p>Save Borrowing History or IndyPL PDFs together in a dedicated local folder. Choose it after saving the first PDF. When enabled, checks run about 30 seconds after a change. They pause during editing, dialogs and demo mode. Prints without audience information need review or a rule.</p>
+ ${!demo ? btn("folder", state.folder ? "Change watched folder" : "Watch PDF folder") : ""}<p>Periodic checks also reread your selected files.</p>
+ <label>Backfill from <input type="date" id="start" value="${state.start}"></label><label>Every <input type="number" min="0" max="8760" id="hours" value="${state.hours}"> hours · 0 turns checks off</label>
+ <label><input type="checkbox" id="notify" ${state.notify ? "checked" : ""}> Notify me about new loans and errors</label>
+ <div class="actions">${btn("prefs", "Save settings", "primary")}${!demo ? btn("toggle", startup ? "Disable launch at login" : "Launch at login") : ""}${state.source ? btn("detach", "Disconnect source") : ""}</div>
+ <small>The cutoff uses checkout dates when returns are missing. Changes to the start date apply on the next import. Saved loans stay in History.</small></section>
+ <section class="panel"><h3>Classification rules</h3><p>Open a book to preview a rule. Your individual decisions take priority.</p>${state.rules.map((r, i) => "<p>" + r.field + " · " + esc(r.value) + " → " + r.bucket + " " + btn("remove:" + i, "Remove") + "</p>").join("")}</section>
+ <section class="panel"><h3>Data &amp; recovery</h3><p>Exports may contain personal data. Save them in a private local folder.</p><div class="actions">${btn("all", "All records · JSON")}${btn("new", "Latest new loans · CSV")}${btn("allcsv", "All loans · CSV")}${btn("reset", "Reset local library", "danger")}</div><h3>Recent errors</h3>${state.errors.map((e) => "<p>" + esc(e) + "</p>").join("") || "<p>No errors logged.</p>"}</section>`;
+}
+function render() {
+  const groups = state.loans.map((l) => ({ l, ...inspectLoan(state, l) }));
+  const queue = groups.filter(
+    (g) => !g.excluded && (!g.d || g.d.choice === "Defer"),
+  );
+  const excluded = groups.filter((g) => g.excluded),
+    approved = groups.filter((g) => g.approved);
+  const list = (
+    page === 1 ? queue : page === 2 ? excluded : page === 4 ? approved : groups
+  ).filter(
+    (g) => !filter || norm(g.l.title + " " + g.l.author).includes(norm(filter)),
+  );
+  const batch = plan(state);
+  const controls = demo
+    ? btn("demo", "Exit demo", "primary")
+    : btn("add", "Add return") +
+      btn("goodreads", "Import Goodreads") +
+      btn("library", "Import returns", "primary");
+  const summary = `<div class="panel"><div class="row"><h3>IndyPL</h3>${btn("indy", "Open borrowing history", "link")}</div><p>${state.folder ? "Watching IndyPL PDFs" : state.source ? "Local file connected" : demo ? "Sample returns" : "Import printed PDFs, CSV or JSON"} · ${groups.length} loans</p><small>Last check ${stamp(state.last)} · Next ${stamp(due(state))}</small><hr><div class="row"><h3>Goodreads</h3>${btn("gr", "Open import / export", "link")}</div><p>${state.books.length} books · ${state.snapshot ? "Snapshot " + stamp(state.snapshot) : "Awaiting CSV"}</p>${state.snapshot ? ["read", "to-read", "currently-reading"].map((s) => '<span class="tag">' + state.books.filter((b) => b["Exclusive Shelf"] === s).length + " " + s + "</span> ").join("") : ""}</div>`;
+  get("#app").innerHTML =
+    `<aside><div class="brand">${icon("M3 3v18 M8 3v18 M13 4l7 16 M12 8l6-3 M17 18l5-2")}Library Relay</div><nav>${sections.map((s, i) => btn("page:" + i, icon(paths[i]) + s + (i === 1 ? "<b>" + queue.length + "</b>" : ""), page === i ? "active" : "")).join("")}</nav><small>● &nbsp; ${demo ? "Demo · in memory" : "Stored on this Mac"}</small>${btn("sync", icon("M4 11a8 8 0 1 1 1 6M4 4v7h7"), "link").replace("</button>", "Sync now</button>")}</aside>
+ <main><header><div><div class="eyebrow">${demo ? "Sample library · unsaved" : "My library"}</div><h1>${sections[page]}</h1></div><div class="actions">${controls}</div></header>
+ ${state.failures ? '<p class="tag warn">Check failed. Last successful import preserved. See Settings.</p>' : ""}
+ ${
+   page === 0
+     ? `<section class="hero"><div><h2>${groups.length ? queue.length + " to review" : "From returns to reads"}</h2><p>${groups.length ? "Choose what you finished. Only you decide what goes to Goodreads." : "Start with your Goodreads export, then add your library returns. Your reading history stays on this Mac."}</p>${groups.length ? btn("page:1", "Review returns →", "primary") : btn("demo", "Try sample library →", "primary")}</div>${art}</section>
+ <div class="cards">${["Review", "Excluded", "Finished"].map((s, i) => btn("page:" + [1, 2, 4][i], s + "<strong>" + [queue, excluded, approved][i].length + "</strong>")).join("")}</div>${summary}
+ <h2>Up next</h2>${
+   queue
+     .slice(0, 3)
+     .map((g) => card(g.l))
+     .join("") || "<p>No pending returns.</p>"
+ }`
+     : page === 5
+       ? settings()
+       : `
+ ${
+   page === 4
+     ? `<div class="panel"><h3>Goodreads handoff</h3><p>Export new books only. For existing books, check the shelf and reread details manually. Import a fresh snapshot to verify changes.</p><div class="actions">${btn("preview", "Export approved (" + batch.rows.length + ")", "primary")}${btn("gr", "Open import page")}</div>
+ <label>Yearly shelf URL verified by you <input type="url" id="link" placeholder="Paste your Goodreads shelf URL" value="${esc(state.link)}"></label>${btn("link", "Save verified link")}${state.link ? btn("shelf", "Open Goodreads shelf") + btn("copy", "Copy link") : ""}</div>`
+     : ""
+ }
+ <div class="row"><h2>${list.length} ${page === 4 ? "finished" : "loans"}</h2><div class="actions"><input type="search" id="filter" aria-label="Search title or author" placeholder="Title or author" value="${esc(filter)}">${btn("search", "Search")}${page === 1 && !demo ? btn("covers", "Find covers") : ""}${page === 1 ? btn("batch", "Batch review", "soft") : ""}</div></div>
+ ${page === 1 && !demo ? "<small>" + list.filter((g) => covers[g.l.work]).length + " of " + list.length + " covers saved on this Mac · Open Library or local images</small>" : ""}
+ ${list.map((g) => card(g.l)).join("") || '<div class="panel empty">No books here yet.</div>'}`
+ }</main>`;
+  if (!demo) void bridge("count", queue.length ? String(queue.length) : "");
+}
+const choices = [
+  "Finished",
+  "Currently reading",
+  "Did not finish",
+  "Kid’s book",
+  "Not mine",
+  "Defer",
+];
+const dates =
+  '<label>Finished on <input type="date" id="date"> (optional)</label><label><input type="checkbox" id="approx"> Use the return date where available. Checkout dates are never used.</label>';
+function review(l: Loan, i: number) {
+  const { m, c, d, p, shelf, approved } = inspectLoan(state, l);
+  popup(`${!demo && covers[l.work] ? coverArt(l, true) : ""}<h2>${esc(l.title)}</h2>${demo ? "" : '<div class="actions">' + btn("localCover:" + i, covers[l.work] ? "Replace cover" : "Add local cover", "link") + (covers[l.work] ? btn("removeCover:" + i, "Remove cover", "link") : "") + "</div>"}<p>${esc(l.author)} · ${esc(l.format)} · ${esc(l.audience || "Unknown audience")}</p><p>${c.bucket} · ${esc(c.reason)} · ${c.confidence} confidence</p><p>${loanDate(l)} · ISBN ${l.isbn || "—"}</p>
+ <p>Goodreads · ${m.label}</p>${m.book ? `<p>${esc(m.book.Title)} · ${esc(m.book["Exclusive Shelf"])} · ${esc(m.book.Bookshelves || "")}<br>Read count ${esc(m.book["Read Count"] || "—")} · Date ${esc(m.book["Date Read"] || "—")}</p>${approved ? "<p>Check the existing read status and " + (shelf ? "add only " + shelf : "confirm the completion year") + " manually. Preserve reviews and previous reads.</p>" : ""}${btn("book:" + i, "Open existing book")}` : ""}
+ ${p ? `<p>${p.stage} · ${p.date || "No date"} · ${p.shelf || "No year"}</p>${p.stage !== "Verified" ? btn("submit:" + i, "Mark submitted") + btn("failed:" + i, "Mark failed") + (["Failed", "Exported"].includes(p.stage) ? btn("revoke:" + i, "Reopen decision") : "") : ""}` : dates.replace('id="date"', 'id="date" value="' + (d?.date || "") + '"').replace('id="approx"', 'id="approx" ' + (!l.returned ? "disabled" : d?.approx ? "checked" : "")) + '<div class="actions">' + choices.map((ch, n) => btn("choose:" + i + ":" + n, ch, n === 0 ? "primary" : "")).join("") + "</div>" + (d ? btn("undo:" + i, "Undo decision") : "") + (m.book && approved ? btn("manual:" + i, "Record manual submission") : "")}
+ <hr><h3>Classification rule</h3><div class="actions"><select aria-label="Rule field" id="field">${[
+   "title",
+   "author",
+   "series",
+ ]
+   .filter((k) => l[k as keyof Loan])
+   .map((k) => "<option>" + k + "</option>")
+   .join(
+     "",
+   )}</select><select aria-label="Bucket" id="bucket">${buckets.map((k) => "<option>" + k + "</option>").join("")}</select>${btn("rule:" + i, "Preview")}</div>`);
+}
+let rule: Rule;
+let selection: Loan[] = [];
+async function persist(op = "save") {
+  if (!demo) await bridge(op, JSON.stringify(state));
+}
+async function act(action: string) {
+  if (action === "stopCovers") {
+    dialog.close();
+    return;
+  }
+  if (busy) return;
+  const [cmd, id, n] = action.split(":"),
+    i = Number(id),
+    l = state.loans[i];
+  const before = structuredClone(state),
+    wasDemo = demo;
+  busy = true;
+  document.body.ariaBusy = "true";
+  try {
+    let op = "save",
+      message = "";
+    switch (cmd) {
+      case "covers":
+        if (!demo && page === 1) previewCovers();
+        return;
+      case "fetchCovers":
+        await fetchCovers();
+        return;
+      case "localCover":
+      case "removeCover": {
+        if (demo || !l) return;
+        const image = await bridge(cmd, JSON.stringify(queryFor(l)));
+        if (image === null) return;
+        if (image) covers[l.work] = image;
+        else delete covers[l.work];
+        dialog.close();
+        render();
+        return;
+      }
+      case "close":
+        dialog.close();
+        return;
+      case "page":
+        page = i;
+        filter = "";
+        window.scrollTo(0, 0);
+        break;
+      case "search":
+        filter = val("filter");
+        break;
+      case "demo":
+        if (!demo) {
+          const s = fresh();
+          ingest(s, (await bridge("demo"))!);
+          snapshot(
+            s,
+            "Book Id,Title,Author,Exclusive Shelf,Bookshelves\n100,A Map of Quiet Rivers,Mira Lorne,read,favorites",
+          );
+          state = s;
+          demo = true;
+        } else {
+          state = JSON.parse((await bridge("load")) || "null") || fresh();
+          demo = false;
+        }
+        page = 0;
+        filter = "";
+        break;
+      case "add":
+        popup(
+          '<h2>Add a returned book</h2><p>Enter details from your IndyPL history. Use the same format for repeat entries.</p><label>Title <input id="title"></label><label>Author <input id="author"></label><label>Returned <input type="date" id="returned"></label><label>Format <select id="format"><option>Book</option><option>Audiobook</option><option>eBook</option><option>Graphic novel</option><option>DVD</option></select></label><label>Audience <select id="audience"><option>Unknown</option><option>Adult</option><option>Young adult</option><option>Juvenile</option><option>Middle grade</option></select></label><label>ISBN (optional) <input id="isbn"></label>' +
+            btn("addsave", "Save return", "primary"),
+        );
+        return;
+      case "addsave": {
+        const row = Object.fromEntries(
+          ["title", "author", "returned", "format", "audience", "isbn"].map(
+            (k) => [k, val(k).trim()],
+          ),
+        );
+        if (
+          !row.title ||
+          !row.author ||
+          !row.returned ||
+          row.returned < state.start ||
+          (row.isbn && !isbn(row.isbn))
+        ) {
+          popup(
+            "<h2>Check your return</h2><p>Enter title, author and a return on or after " +
+              state.start +
+              ". Check the optional ISBN.</p>" +
+              btn("add", "Try again"),
+          );
+          return;
+        }
+        const copy = structuredClone(state);
+        ingest(copy, JSON.stringify([row]));
+        state.loans = copy.loans;
+        state.recent = copy.recent;
+        message = copy.recent.length
+          ? "Return saved"
+          : "Existing return updated";
+        break;
+      }
+      case "folder":
+      case "library":
+      case "sync":
+      case "auto":
+      case "goodreads": {
+        if (demo) {
+          if (cmd === "sync") {
+            ingest(state, (await bridge("demo"))!);
+            message = state.recent.length + " new loans";
+            break;
+          }
+          return;
+        }
+        const type =
+          cmd === "folder"
+            ? "folder"
+            : cmd === "goodreads"
+              ? "goodreads"
+              : cmd === "library" || !state.source
+                ? "library"
+                : "sync";
+        notice("Reading local file…");
+        const data = await bridge(type);
+        if (data === null) {
+          notice("");
+          return;
+        }
+        if (type === "goodreads") {
+          snapshot(state, data);
+          message = state.books.length + " books in snapshot";
+        } else {
+          ingest(state, data);
+          state.source = true;
+          if (type === "library") {
+            op = "attach";
+            state.folder = false;
+          }
+          if (type === "folder") {
+            op = "watch";
+            state.folder = true;
+          }
+          if (type === "sync" && state.folder) op = "checked";
+          message = state.recent.length + " new loans";
+        }
+        break;
+      }
+      case "review":
+        review(l, i);
+        return;
+      case "batch": {
+        selection = state.loans.filter(
+          (l) =>
+            inspectLoan(state, l).eligible &&
+            (!filter || norm(l.title + " " + l.author).includes(norm(filter))),
+        );
+        if (!selection.length) {
+          notice("No undecided eligible returns.");
+          return;
+        }
+        popup(
+          "<h2>Confirm finished books</h2>" +
+            selection
+              .map(
+                (l, j) =>
+                  '<label><input type="checkbox" id="pick' +
+                  j +
+                  '"> ' +
+                  esc(l.title) +
+                  " · " +
+                  esc(l.author) +
+                  " · " +
+                  loanDate(l) +
+                  " · " +
+                  esc(match(state, l).book?.["Exclusive Shelf"] || "No match") +
+                  "</label>",
+              )
+              .join("") +
+            (selection.some((x) => x.returned)
+              ? dates
+              : dates.replace('id="approx"', 'id="approx" disabled')) +
+            btn("approve", "Finish selected", "primary"),
+        );
+        return;
+      }
+      case "choose":
+      case "approve": {
+        const selected =
+          cmd === "choose"
+            ? [l]
+            : selection.filter((_, j) => checked("pick" + j));
+        if (!selected.length) return;
+        const choice = cmd === "choose" ? choices[+n] : "Finished";
+        for (const row of selected) {
+          const approx =
+            choice === "Finished" && checked("approx") && !!row.returned;
+          state.decisions[row.key] = {
+            choice,
+            approx,
+            date:
+              choice === "Finished"
+                ? approx
+                  ? row.returned
+                  : day(val("date"))
+                : "",
+          };
+        }
+        message = "Saved locally · Undo from History";
+        break;
+      }
+      case "undo":
+        delete state.decisions[l.key];
+        break;
+      case "rule": {
+        const field = val("field") as Rule["field"];
+        rule = { field, value: l[field], bucket: val("bucket") };
+        popup(
+          "<h2>" +
+            rule.bucket +
+            " by " +
+            field +
+            "</h2><p>Individual decisions stay unchanged. Applies to future matches and these loans.</p>" +
+            state.loans
+              .filter((x) => norm(x[field]) === norm(rule.value))
+              .map((x) => "<p>" + esc(x.title) + "</p>")
+              .join("") +
+            btn("apply", "Apply rule", "primary"),
+        );
+        return;
+      }
+      case "apply":
+        state.rules.unshift(rule);
+        break;
+      case "remove":
+        state.rules.splice(i, 1);
+        break;
+      case "preview": {
+        const { rows } = plan(state);
+        if (!rows.length) {
+          notice(
+            "No new approved books. Check the snapshot and matching status.",
+          );
+          return;
+        }
+        popup(
+          "<h2>Export manifest</h2><p>One entry per work. No ratings or reviews. Nothing will be submitted.</p>" +
+            rows
+              .map(
+                (r) =>
+                  "<p>" +
+                  esc(
+                    [
+                      r.Title,
+                      r.Author,
+                      r.ISBN13 || "No ISBN",
+                      r["Date Read"] || "No date",
+                      r.Bookshelves,
+                    ].join(" · "),
+                  ) +
+                  "</p>",
+              )
+              .join("") +
+            btn("export", "Save CSV", "primary"),
+        );
+        return;
+      }
+      case "export": {
+        const { rows, pubs } = plan(state);
+        if (!(await bridge("csv", csv(rows)))) return;
+        state.pubs.push(...pubs);
+        message = "CSV saved · Not submitted";
+        break;
+      }
+      case "revoke":
+        popup(
+          "<h2>Reopen this decision?</h2><p>Only continue after confirming this book was never imported and any old CSV containing it will not be used. Check Goodreads first.</p>" +
+            btn("reopen:" + i, "Confirmed · reopen", "danger"),
+        );
+        return;
+      case "reopen":
+        state.pubs = state.pubs.filter((p) => p.key !== l.key);
+        delete state.decisions[l.key];
+        break;
+      case "manual":
+        state.pubs.push({
+          key: l.key,
+          work: l.work,
+          stage: "Submitted",
+          batch: new Date().toISOString(),
+          shelf: inspectLoan(state, l).shelf,
+          date: "",
+          isbn: l.isbn,
+        });
+        break;
+      case "submit":
+      case "failed":
+        state.pubs.find((p) => p.key === l.key)!.stage =
+          cmd === "submit" ? "Submitted" : "Failed";
+        break;
+      case "prefs": {
+        const hours = Number(val("hours")),
+          start = day(val("start"));
+        if (
+          !start ||
+          !val("hours") ||
+          !Number.isInteger(hours) ||
+          hours < 0 ||
+          hours > 8760
+        ) {
+          notice("Choose a date and whole hours from 0 to 8760");
+          return;
+        }
+        state.start = start;
+        state.hours = hours;
+        state.notify =
+          checked("notify") && (demo || (await bridge("permission")) === "on");
+        message =
+          checked("notify") && !state.notify
+            ? "Notifications denied in macOS"
+            : "Settings saved";
+        break;
+      }
+      case "toggle":
+        await bridge("toggle");
+        startup = (await bridge("startup")) === "on";
+        break;
+      case "detach":
+        op = "detach";
+        state.source = false;
+        state.folder = false;
+        state.failures = 0;
+        break;
+      case "reset":
+        popup(
+          "<h2>Delete local records?</h2><p>This removes loans, snapshots, decisions, settings and file connection. Original files, login item and Goodreads stay unchanged.</p>" +
+            btn("delete", "Delete local data", "danger"),
+        );
+        return;
+      case "delete":
+        state = fresh();
+        page = 0;
+        op = "reset";
+        break;
+      case "new":
+      case "allcsv":
+      case "all": {
+        const rows = state.loans
+          .filter((l) => cmd !== "new" || state.recent.includes(l.key))
+          .map((l) => ({
+            ...l,
+            choice: state.decisions[l.key]?.choice || "",
+            date: state.decisions[l.key]?.date || "",
+            approx: state.decisions[l.key]?.approx ? "yes" : "no",
+          }));
+        if (cmd !== "all" && !rows.length) {
+          notice("No loans to export");
+          return;
+        }
+        await bridge(
+          cmd === "all" ? "json" : "csv",
+          cmd === "all" ? JSON.stringify(state, null, 2) : csv(rows),
+        );
+        return;
+      }
+      case "link": {
+        const url = val("link").trim();
+        if (
+          url &&
+          !/^https:\/\/www\.goodreads\.com\/review\/list\/\d+[\w-]*\?([\w%+=-]+&)*shelf=read-in-\d{4}(&[\w%+=-]+)*$/.test(
+            url,
+          )
+        ) {
+          notice("Use a Goodreads list URL with shelf=read-in-YYYY");
+          return;
+        }
+        if (url) {
+          const link = new URL(url),
+            shelves = link.searchParams.getAll("shelf");
+          if (shelves.length !== 1 || !/^read-in-\d{4}$/.test(shelves[0])) {
+            notice("Use one yearly shelf only");
+            return;
+          }
+          state.link =
+            link.origin + link.pathname.split("-")[0] + "?shelf=" + shelves[0];
+        } else state.link = "";
+        break;
+      }
+      case "copy":
+        await bridge("copy", state.link);
+        notice("Shelf URL copied");
+        return;
+      case "gr":
+      case "indy":
+      case "shelf":
+      case "book":
+        if (demo) {
+          dialog.close();
+          notice("External links disabled in demo");
+          return;
+        }
+        await bridge(
+          "open",
+          cmd === "gr"
+            ? "https://www.goodreads.com/review/import"
+            : cmd === "indy"
+              ? "https://indypl.bibliocommons.com/v2/recentlyreturned"
+              : cmd === "book"
+                ? "https://www.goodreads.com/book/show/" +
+                  match(state, l).book!["Book Id"]
+                : state.link,
+        );
+        return;
+      default:
+        return;
+    }
+    if (!["page", "search", "demo", "toggle"].includes(cmd)) await persist(op);
+    if (op === "reset" && !demo) covers = {};
+    dialog.close();
+    render();
+    if (message) notice(message);
+    if (cmd === "auto" && state.notify && state.recent.length)
+      void bridge("notify", message);
+  } catch {
+    state = before;
+    demo = wasDemo;
+    dialog.close();
+    const sync = ["sync", "auto"].includes(cmd) && state.source;
+    if (sync) {
+      state.attempt = Date.now();
+      state.failures++;
+    }
+    const error =
+      cmd === "folder"
+        ? "Choose a folder with valid Borrowing History or IndyPL PDFs. Check file access and PDF layout."
+        : cmd === "goodreads"
+          ? "Check the Goodreads CSV. Snapshots missing previous Book IDs are blocked to avoid duplicates."
+          : ["library", "goodreads", "auto", "sync"].includes(cmd)
+            ? "Check the file format, dates, access and page completeness. No records imported."
+            : cmd === "export"
+              ? "Check the destination and storage. Inspect any saved CSV before retrying."
+              : "Local operation failed. Check file permissions and storage.";
+    state.errors.unshift(stamp(Date.now()) + " · " + error);
+    state.errors.length = Math.min(20, state.errors.length);
+    try {
+      await persist();
+    } catch {
+      notice("Storage unavailable. Changes not saved.");
+      return;
+    }
+    render();
+    notice(error);
+    if (sync && state.notify) void bridge("notify", "Library check failed");
+  } finally {
+    busy = false;
+    document.body.ariaBusy = "false";
+  }
+}
+async function tick() {
+  if (
+    !busy &&
+    !demo &&
+    !dialog.open &&
+    due(state) &&
+    !get("main").querySelector("input:focus,select:focus")
+  ) {
+    if (
+      due(state) <= Date.now() ||
+      (state.folder && !state.failures && (await bridge("changed")) === "yes")
+    ) {
+      if (!demo && !dialog.open && !busy) void act("auto");
+    }
+  }
+}
+async function boot() {
+  const raw = await bridge("load");
+  if (raw) state = JSON.parse(raw);
+  if (state.version !== 1) throw Error();
+  await reloadCovers();
+  startup = (await bridge("startup")) === "on";
+  render();
+  document.addEventListener("click", (e) => {
+    const a = (e.target as Element).closest("button")?.dataset.action;
+    if (a) void act(a);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.target as Element).id === "filter")
+      void act("search");
+  });
+  tick();
+}
+void boot().catch(() => {
+  get("#app").textContent =
+    "Cannot load library. Quit and check the local database.";
+});

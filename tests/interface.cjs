@@ -1,0 +1,226 @@
+const { test } = require("node:test"),
+  assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const fs = require("node:fs"),
+  path = require("node:path");
+test("offline UI, synthetic file bridge and scheduled recovery", async () => {
+  const browser = await chromium.launch({
+    channel: "chrome",
+    args: ["--disable-background-networking"],
+  });
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 1150, height: 780 },
+    });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.route("https://**/*", (r) => r.abort());
+    const data = fs.readFileSync("fixtures/demo.json", "utf8");
+    const gr =
+      "Book Id,Title,Author,Exclusive Shelf,Bookshelves\n100,A Map of Quiet Rivers,Mira Lorne,read,favorites";
+    let saved = "",
+      out = "",
+      file = data,
+      fail = false;
+    const [localImage, remoteImage] = await page.evaluate(() =>
+      ["#374665", "#953e34"].map((color) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 160;
+        canvas.height = 240;
+        const pen = canvas.getContext("2d");
+        pen.fillStyle = color;
+        pen.fillRect(0, 0, 160, 240);
+        pen.fillStyle = "white";
+        pen.font = "24px Georgia";
+        pen.fillText("Test cover", 22, 65);
+        return canvas.toDataURL("image/jpeg").split(",")[1];
+      }),
+    );
+    const images = {},
+      requests = [];
+    await page.exposeFunction("fake", async ({ op, value }) => {
+      if (op === "load") return saved;
+      if (op === "covers") return JSON.stringify(images);
+      if (op === "reset") for (const k in images) delete images[k];
+      if (op === "lookupCover" || op === "localCover") {
+        const q = JSON.parse(value);
+        if (op === "lookupCover") requests.push(q.title);
+        if (q.title === "Glass Moons") return "";
+        return (images[q.work] =
+          op === "localCover" ? localImage : remoteImage);
+      }
+      if (op === "removeCover") {
+        delete images[JSON.parse(value).work];
+        return "";
+      }
+      if (op === "folder") return file;
+      if (op === "changed") return "yes";
+      if (op === "goodreads") return gr;
+      if (op === "library" || op === "sync") return file;
+      if (op === "demo") return data;
+      if (op === "csv") out = value;
+      if (
+        ["save", "attach", "reset", "watch", "checked", "detach"].includes(op)
+      ) {
+        if (fail) throw Error("disk");
+        saved = value;
+      }
+      return "ok";
+    });
+    await page.addInitScript(() => {
+      window.webkit = {
+        messageHandlers: { relay: { postMessage: window.fake } },
+      };
+    });
+    const click = async (a) => {
+      await page
+        .locator('[data-action="' + a + '"]')
+        .first()
+        .click({ timeout: 3000 });
+      await page.waitForSelector("body[aria-busy=false]", { timeout: 3000 });
+    };
+    const text = () => page.locator("body").innerText();
+    await page.goto(
+      require("node:url").pathToFileURL(
+        path.resolve("build/Library Relay.app/Contents/Resources/index.html"),
+      ).href,
+    );
+    await page.waitForSelector("h1");
+    assert.match(await text(), /From returns/);
+    await click("goodreads");
+    await click("library");
+    await click("sync");
+    assert.equal(JSON.parse(saved).loans.length, 7);
+    await click("page:1");
+    assert.equal(requests.length, 0);
+    const beforeCovers = saved;
+    await page.locator('[data-action="covers"]').press("Enter");
+    await page.waitForSelector("dialog[open]");
+    assert.equal(requests.length, 0);
+    assert.doesNotMatch(
+      await page.locator("dialog").innerText(),
+      /Little Clock|Pantry|Midnight Ferry/,
+    );
+    await click("close");
+    await click("covers");
+    await click("fetchCovers");
+    assert.equal(requests.length, 4);
+    assert.equal(saved, beforeCovers);
+    assert.equal(await page.locator("img.cover").count(), 3);
+    await click("review:0");
+    await click("localCover:0");
+    await page.reload();
+    await click("page:1");
+    assert.equal(requests.length, 4);
+    assert.equal(
+      await page.locator("img.cover").first().getAttribute("src"),
+      "data:image/jpeg;base64," + localImage,
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page
+      .locator("img.cover")
+      .first()
+      .evaluate((image) => image.decode());
+    assert.ok(
+      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+    await page.screenshot({ path: "build/covers-narrow.png" });
+    await page.setViewportSize({ width: 1150, height: 780 });
+    await click("review:0");
+    await click("removeCover:0");
+    assert.equal(await page.locator("img.cover").count(), 2);
+    await click("batch");
+    await page.check("#pick0");
+    await page.check("#pick1");
+    await page.check("#approx");
+    await click("approve");
+    await page.reload();
+    await click("page:4");
+    await click("preview");
+    await click("export");
+    assert.match(out, /Orchard/);
+    assert.match(out, /read-in-2026/);
+    assert.doesNotMatch(out, /Quiet Rivers/);
+    await click("review:0");
+    await click("revoke:0");
+    await click("reopen:0");
+    await click("page:1");
+    await click("review:0");
+    await click("choose:0:3");
+    await click("page:2");
+    assert.match(await text(), /Orchard/);
+    await click("review:0");
+    await click("undo:0");
+    await click("page:1");
+    await click("review:0");
+    await click("rule:0");
+    await click("apply");
+    assert.equal(JSON.parse(saved).rules.length, 1);
+    await click("page:3");
+    for (const option of [1, 2, 4, 5]) {
+      await click("review:0");
+      await click("choose:0:" + option);
+      assert.ok(JSON.parse(saved).decisions[JSON.parse(saved).loans[0].key]);
+      await click("review:0");
+      await click("undo:0");
+    }
+    await click("page:1");
+    const old = saved;
+    fail = true;
+    await click("review:0");
+    await click("choose:0:0");
+    assert.equal(saved, old);
+    fail = false;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await click("page:0");
+    assert.ok(
+      await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+    );
+    await page.screenshot({ path: "build/narrow.png" });
+    file = "login required";
+    const expire = () => {
+      saved = JSON.stringify({ ...JSON.parse(saved), last: 1, attempt: 1 });
+    };
+    expire();
+    await page.reload();
+    await page.waitForSelector("text=Check failed.", { timeout: 3000 });
+    assert.equal(JSON.parse(saved).last, 1);
+    file = JSON.stringify([
+      ...JSON.parse(data),
+      { title: "Second Sky", author: "M. A.", returned: "2026-12-01" },
+    ]);
+    expire();
+    await page.reload();
+    await page.waitForSelector("text=1 new loans", { timeout: 3000 });
+    assert.equal(JSON.parse(saved).loans.length, 8);
+    assert.equal(Object.keys(JSON.parse(saved).decisions).length, 1);
+    await click("page:5");
+    const print = (title) =>
+      [
+        "Borrowing History",
+        title,
+        "by Byrne, May",
+        "Book, 2025",
+        "Returned Oct 1, 2026",
+      ].join("\n");
+    file = "RELAY_PRINT:" + JSON.stringify([[print("Shore Birds")]]);
+    await click("folder");
+    assert.equal(JSON.parse(saved).loans.length, 9);
+    file =
+      "RELAY_PRINT:" +
+      JSON.stringify([[print("Shore Birds")], [print("Southern Snow")]]);
+    await page.evaluate(() => tick());
+    await page.waitForFunction(() => document.body.ariaBusy === "false");
+    assert.equal(JSON.parse(saved).loans.length, 10);
+    await page.fill("#hours", "0");
+    await click("prefs");
+    assert.equal(JSON.parse(saved).hours, 0);
+    await click("reset");
+    await click("delete");
+    assert.equal(JSON.parse(saved).loans.length, 0);
+    assert.deepEqual(images, {});
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});

@@ -1,0 +1,9 @@
+set -eu
+mkdir -p build
+dir=$(mktemp -d build/check.XXXXXX)
+sed '/^@main/,$d' src/main.swift > "$dir/RelayFunctions.swift"
+swiftc -module-cache-path build/modules "$dir/RelayFunctions.swift" tests/storage.swift -o "$dir/test"
+"$dir/test" "$dir"
+cat "$dir/extracted.txt"
+swiftc -module-cache-path build/modules src/Covers.swift tests/CoverChecks.swift -o build/cover-checks
+build/cover-checks
