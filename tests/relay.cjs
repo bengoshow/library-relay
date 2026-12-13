@@ -120,7 +120,7 @@ test("rereads and editions, repeat exports and reconciliation", () => {
   const first = plan(s);
   assert.equal(first.rows.length, 1);
   assert.equal(first.rows[0]["Date Read"], "");
-  assert.ok(!csv(first.rows).includes("Rating"));
+  assert.equal(first.rows[0]["My Rating"], "");
   s.pubs.push(...first.pubs);
   assert.equal(plan(s).rows.length, 0);
   snapshot(s, gr);
@@ -236,4 +236,52 @@ test("IndyPL table keeps checkout distinct, respects cutoff and protects existin
   );
   assert.equal(plan(s).rows[1]["Date Read"], "");
   assert.throws(() => ingest(s, table([["bad"]])));
+});
+test("ratings survive reimport, conflicts block, snapshots require exact personal stars", () => {
+  const s = fresh();
+  snapshot(s, gr.replace("0306406152", ""));
+  add(s, book, { ...book, returned: "2026-04-01" });
+  approve(s);
+  const [a, b] = Object.values(s.decisions);
+  a.rating = "4";
+  assert.equal(plan(s).conflicts.size, 2);
+  b.rating = "3";
+  assert.equal(plan(s).rows.length, 0);
+  b.rating = "4";
+  add(s, book);
+  const batch = plan(JSON.parse(JSON.stringify(s)));
+  assert.equal(batch.rows.length, 1);
+  assert.equal(batch.rows[0]["My Rating"], "4");
+  s.pubs.push(...batch.pubs);
+  for (const stars of ["4", "", "0", "4.5", "6", "04", "bad", "3", "4"]) {
+    snapshot(
+      s,
+      "Book Id,Title,Author,Exclusive Shelf,Average Rating,My Rating\n1,Signal Fields,M. Lake,read,4," +
+        stars,
+    );
+    assert.equal(s.pubs[0].ratingMismatch, stars !== "4");
+    assert.equal(s.pubs[0].stage === "Verified", stars === "4");
+    assert.equal(plan(s).rows.length, 0);
+  }
+  snapshot(s, gr);
+  assert.equal(s.pubs[0].ratingMismatch, true);
+});
+test("linked editions cannot export again through a second ISBN", () => {
+  const s = fresh();
+  snapshot(s, gr.replace("0306406152", ""));
+  const second = { ...book, isbn: "9780140328721", returned: "2026-04-01" };
+  add(s, book, second, {
+    ...second,
+    title: "Other edition",
+    returned: "2026-05-01",
+  });
+  approve(s);
+  assert.equal(s.loans.length, 3);
+  const batch = plan(s);
+  assert.equal(batch.rows.length, 1);
+  s.pubs.push(...batch.pubs);
+  assert.equal(plan(s).rows.length, 0);
+  s.pubs = [];
+  snapshot(s, gr);
+  assert.equal(plan(s).rows.length, 0);
 });

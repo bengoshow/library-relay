@@ -16,13 +16,20 @@ type Loan = {
   work: string;
   edition: string;
 };
-type Decision = { choice: string; date: string; approx: boolean };
+type Decision = {
+  rating?: string;
+  choice: string;
+  date: string;
+  approx: boolean;
+};
 type Rule = {
   field: "author" | "series" | "title";
   value: string;
   bucket: string;
 };
 type Publication = {
+  ratingMismatch?: boolean;
+  rating?: string;
   key: string;
   work: string;
   stage: string;
@@ -95,6 +102,9 @@ function readCSV(text: string) {
     throw Error("csv");
   return parsed.data;
 }
+function rating(value?: string) {
+  return value && /^[1-5]$/.test(value.trim()) ? value.trim() : "";
+}
 function snapshot(s: State, text: string) {
   const books = readCSV(text);
   if (
@@ -114,6 +124,11 @@ function snapshot(s: State, text: string) {
   for (const p of s.pubs) {
     const loan = s.loans.find((l) => l.key === p.key)!;
     const { book } = match(s, loan);
+    if (p.rating) {
+      p.ratingMismatch = rating(book?.["My Rating"]) !== p.rating;
+      if (p.stage === "Verified") p.stage = "Check snapshot";
+      if (p.ratingMismatch) continue;
+    }
     if (
       book &&
       book["Exclusive Shelf"] === "read" &&
@@ -385,19 +400,50 @@ function csv(rows: Row[]) {
   return Papa.unparse(rows, { escapeFormulae: true, newline: "\r\n" });
 }
 function plan(s: State) {
-  const seen = new Set<string>(),
-    pubs: Publication[] = [],
+  const pubs: Publication[] = [],
     rows: Row[] = [];
   const batch = new Date().toISOString();
+  // Join editions transitively so a shared ISBN cannot bypass a work conflict.
+  const groups = new Map<string, Set<Loan>>();
+  const keys = (l: Loan) => [l.work, ...(l.isbn ? ["isbn:" + l.isbn] : [])];
   for (const l of s.loans) {
-    const { ready, d, shelf } = inspectLoan(s, l);
-    if (!ready || seen.has(l.work) || (l.isbn && seen.has(l.isbn))) continue;
-    seen.add(l.work);
-    seen.add(l.isbn);
+    const group = groups.get(l.work) ?? new Set<Loan>();
+    const other = l.isbn && groups.get("isbn:" + l.isbn);
+    if (other && other !== group)
+      for (const item of other) {
+        group.add(item);
+        for (const k of keys(item)) groups.set(k, group);
+      }
+    group.add(l);
+    for (const k of keys(l)) groups.set(k, group);
+  }
+  const conflicts = new Set<Loan>(),
+    manual = new Set<Loan>();
+  for (const group of new Set(groups.values())) {
+    const members = [...group];
+    const ready = members.filter((item) => inspectLoan(s, item).ready);
+    if (!ready.length) continue;
+    if (
+      members.some((item) => {
+        const { m, p, prior } = inspectLoan(s, item);
+        return m.book || m.ambiguous || p || prior;
+      })
+    ) {
+      for (const item of ready) manual.add(item);
+      continue;
+    }
+    const [l] = ready;
+    const { d, shelf } = inspectLoan(s, l);
+    const stars = rating(d.rating);
+    if (ready.some((item) => rating(s.decisions[item.key].rating) !== stars)) {
+      for (const item of ready) conflicts.add(item);
+      continue;
+    }
     pubs.push({
       key: l.key,
       work: l.work,
       stage: "Exported",
+      rating: stars,
       shelf,
       date: d.date,
       batch,
@@ -407,12 +453,13 @@ function plan(s: State) {
       Title: l.title,
       Author: l.author,
       ISBN13: l.isbn,
+      "My Rating": stars,
       "Date Read": d.date.replaceAll("-", "/"),
       Bookshelves: ["read", shelf].filter(Boolean).join(", "),
       "Exclusive Shelf": "read",
     });
   }
-  return { pubs, rows };
+  return { pubs, rows, conflicts, manual };
 }
 function due(s: State) {
   return s.hours && s.source

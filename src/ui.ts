@@ -174,7 +174,7 @@ async function googleLookup(query: object): Promise<GoogleOption[] | string> {
     window.setTimeout(expireGoogle, g.expires - Date.now() + 1);
   return items;
 }
-function picker(l: Loan, i: number) {
+function coverPicker(l: Loan, i: number) {
   const items = editions.get(l.work) ?? [];
   popup(
     `<h2>Choose a cover for ${esc(l.title)}</h2><p>Check the edition. Google covers last until expiry or app quit. Click a cover to open Google Books.</p>` +
@@ -189,6 +189,24 @@ function picker(l: Loan, i: number) {
         : "<p>No usable Google cover found. Try a different WorldCat link or add a local image.</p>"),
   );
   dialog.scrollTop = 0;
+}
+// The cover picker replaces the review dialog. Preserve edits only for this review.
+let reviewDraft:
+  { index: number; stars: string; date: string; approx: boolean } | undefined;
+function resumeReview(l: Loan, i: number) {
+  review(l, i);
+  if (reviewDraft && get("#stars" + i)) {
+    get<HTMLSelectElement>("#stars" + i).value = reviewDraft.stars;
+    get<HTMLInputElement>("#date").value = reviewDraft.date;
+    get<HTMLInputElement>("#approx").checked = reviewDraft.approx;
+  }
+  reviewDraft = undefined;
+}
+function leaveCoverSearch() {
+  if (!reviewDraft || get("#stars" + reviewDraft.index)) return false;
+  const i = reviewDraft.index;
+  resumeReview(state.loans[i], i);
+  return true;
 }
 async function googleAction(cmd: string, id: string, choice: string) {
   if (demo) return;
@@ -216,18 +234,18 @@ async function googleAction(cmd: string, id: string, choice: string) {
     return;
   }
   if (cmd === "googlePick") {
-    picker(l, i);
+    coverPicker(l, i);
     return;
   }
   if (cmd === "googleChoose" || cmd === "googleRemove") {
     if (cmd === "googleChoose") {
       const g = editions.get(l.work)?.find((g) => g.id === choice);
-      if (!g) return picker(l, i);
+      if (!g) return coverPicker(l, i);
       googleArt.set(l.work, g);
     } else googleArt.delete(l.work);
     editions.delete(l.work);
     render();
-    review(l, i);
+    resumeReview(l, i);
     return;
   }
   const query = googleQuery(queryFor(l));
@@ -248,12 +266,13 @@ async function googleAction(cmd: string, id: string, choice: string) {
   if (!request) return;
   dialog.innerHTML =
     "<p>Searching Google Books…</p>" + btn("stopCovers", "Cancel");
+  const progress = dialog.firstElementChild;
   const items = await googleLookup(request);
-  if (!dialog.open) return;
+  if (!dialog.open || dialog.firstElementChild !== progress) return;
   if (typeof items === "string") return popup("<p>" + items + "</p>");
   if (items.length) editions.set(l.work, items);
   else editions.delete(l.work);
-  picker(l, i);
+  coverPicker(l, i);
 }
 
 function queryFor(l: Loan): CoverQuery {
@@ -422,10 +441,23 @@ async function fetchCovers() {
   );
 }
 
-function card(l: Loan) {
+function snapshotStars(book?: Row) {
+  return book
+    ? " · Goodreads My Rating: " +
+        (rating(book["My Rating"]) || "Unrated or unavailable")
+    : "";
+}
+function ratingPicker(l: Loan) {
+  const current = rating(state.decisions[l.key]?.rating);
+  return `<label>Local rating <select id="stars${state.loans.indexOf(l)}" aria-label="Local rating for ${esc(l.title)}"><option value="">Unrated (clear)</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${String(n) === current ? "selected" : ""}>${n} ${"★".repeat(n)}</option>`).join("")}</select></label>`;
+}
+function card(l: Loan, batch: ReturnType<typeof plan>) {
   const i = state.loans.indexOf(l),
     { c, m, d, p, shelf, ready, approved, prior } = inspectLoan(state, l);
   const tag =
+    (batch.manual.has(l) && "Check reread") ||
+    (batch.conflicts.has(l) && "Resolve ratings") ||
+    (p?.ratingMismatch && "Check rating") ||
     p?.stage ||
     (ready
       ? "Ready to export"
@@ -438,7 +470,8 @@ function card(l: Loan) {
               ? "Check reread"
               : "Check manually"
         : d?.choice || c.bucket);
-  return `<article>${coverArt(l)}<div class="grow"><h3>${esc(l.title)}</h3>${!demo && editions.has(l.work) && !covers[l.work] ? "<small>Cover choices available in Review</small>" : ""}<p>${esc(l.author || "Unknown author")} · ${esc(l.format || "Unknown format")}</p><small>IndyPL · ${loanDate(l)} · ${esc(c.reason)} (${c.confidence})</small><br><small>Goodreads · ${m.label}${m.book ? " · " + esc(m.book["Exclusive Shelf"]) + " " + esc(m.book.Bookshelves || "") : ""}</small>
+  return `<article>${coverArt(l)}<div class="grow"><h3>${esc(l.title)}</h3>${!demo && editions.has(l.work) && !covers[l.work] ? "<small>Cover choices available in Review</small>" : ""}<p>${esc(l.author || "Unknown author")} · ${esc(l.format || "Unknown format")}</p><small>IndyPL · ${loanDate(l)} · ${esc(c.reason)} (${c.confidence})</small><br><small>Goodreads · ${m.label}${m.book ? " · " + esc(m.book["Exclusive Shelf"]) + " " + esc(m.book.Bookshelves || "") : ""}${snapshotStars(m.book)}</small>
+ ${d ? "<p>Local rating: " + (rating(d.rating) || "Unrated") + "</p>" : ""}
  ${approved ? "<p>Finished " + (d.date || "date unknown") + (d.approx ? " (approx.)" : "") + " · " + (shelf || "No yearly shelf") + "</p>" : ""}
  ${p ? "<small>" + esc(p.batch) + " · " + (p.isbn || "No ISBN") + "</small>" : ""}</div><span class="tag ${m.ambiguous || c.bucket === "Uncertain" ? "warn" : ""}">${tag}</span>${btn("review:" + i, d ? "Details" : "Review")}</article>`;
 }
@@ -482,7 +515,7 @@ function render() {
  <h2>Up next</h2>${
    queue
      .slice(0, 3)
-     .map((g) => card(g.l))
+     .map((g) => card(g.l, batch))
      .join("") || "<p>No pending returns.</p>"
  }`
      : page === 5
@@ -490,13 +523,13 @@ function render() {
        : `
  ${
    page === 4
-     ? `<div class="panel"><h3>Goodreads handoff</h3><p>Export new books only. For existing books, check the shelf and reread details manually. Import a fresh snapshot to verify changes.</p><div class="actions">${btn("preview", "Export approved (" + batch.rows.length + ")", "primary")}${btn("gr", "Open import page")}</div>
+     ? `<div class="panel"><h3>Goodreads handoff</h3>${batch.conflicts.size ? "<p role=alert>Conflicting ratings omitted. Use Details to set the same rating on duplicate finishes or undo one.</p>" : ""}<p>Export new books only. For existing books, check the shelf and reread details manually. Import a fresh snapshot to verify changes.</p><div class="actions">${btn("preview", "Export approved (" + batch.rows.length + ")", "primary")}${btn("gr", "Open import page")}</div>
  <label>Yearly shelf URL verified by you <input type="url" id="link" placeholder="Paste your Goodreads shelf URL" value="${esc(state.link)}"></label>${btn("link", "Save verified link")}${state.link ? btn("shelf", "Open Goodreads shelf") + btn("copy", "Copy link") : ""}</div>`
      : ""
  }
  <div class="row"><h2>${list.length} ${page === 4 ? "finished" : "loans"}</h2><div class="actions"><input type="search" id="filter" aria-label="Search title or author" placeholder="Title or author" value="${esc(filter)}">${btn("search", "Search")}${page === 1 && !demo ? btn("covers", "Find covers") : ""}${page === 1 ? btn("batch", "Batch review", "soft") : ""}</div></div>
  ${page === 1 && !demo ? "<small>" + list.filter((g) => covers[g.l.work]).length + " of " + list.length + " covers saved on this Mac · Open Library or local images</small>" : ""}
- ${list.map((g) => card(g.l)).join("") || '<div class="panel empty">No books here yet.</div>'}`
+ ${list.map((g) => card(g.l, batch)).join("") || '<div class="panel empty">No books here yet.</div>'}`
  }</main>`;
   if (!demo) void bridge("count", queue.length ? String(queue.length) : "");
 }
@@ -513,8 +546,8 @@ const dates =
 function review(l: Loan, i: number) {
   const { m, c, d, p, shelf, approved } = inspectLoan(state, l);
   popup(`${!demo && (covers[l.work] || googleArt.has(l.work)) ? coverArt(l, true) : ""}<h2>${esc(l.title)}</h2>${demo ? "" : '<div class="actions">' + btn("localCover:" + i, covers[l.work] ? "Replace cover" : "Add local cover", "link") + (covers[l.work] ? btn("removeCover:" + i, "Remove cover", "link") : googleButtons(l, i)) + "</div>"}<p>${esc(l.author)} · ${esc(l.format)} · ${esc(l.audience || "Unknown audience")}</p><p>${c.bucket} · ${esc(c.reason)} · ${c.confidence} confidence</p><p>${loanDate(l)} · ISBN ${l.isbn || "—"}</p>
- <p>Goodreads · ${m.label}</p>${m.book ? `<p>${esc(m.book.Title)} · ${esc(m.book["Exclusive Shelf"])} · ${esc(m.book.Bookshelves || "")}<br>Read count ${esc(m.book["Read Count"] || "—")} · Date ${esc(m.book["Date Read"] || "—")}</p>${approved ? "<p>Check the existing read status and " + (shelf ? "add only " + shelf : "confirm the completion year") + " manually. Preserve reviews and previous reads.</p>" : ""}${btn("book:" + i, "Open existing book")}` : ""}
- ${p ? `<p>${p.stage} · ${p.date || "No date"} · ${p.shelf || "No year"}</p>${p.stage !== "Verified" ? btn("submit:" + i, "Mark submitted") + btn("failed:" + i, "Mark failed") + (["Failed", "Exported"].includes(p.stage) ? btn("revoke:" + i, "Reopen decision") : "") : ""}` : dates.replace('id="date"', 'id="date" value="' + (d?.date || "") + '"').replace('id="approx"', 'id="approx" ' + (!l.returned ? "disabled" : d?.approx ? "checked" : "")) + '<div class="actions">' + choices.map((ch, n) => btn("choose:" + i + ":" + n, ch, n === 0 ? "primary" : "")).join("") + "</div>" + (d ? btn("undo:" + i, "Undo decision") : "") + (m.book && approved ? btn("manual:" + i, "Record manual submission") : "")}
+ <p>Goodreads · ${m.label}${snapshotStars(m.book)}</p>${m.book ? `<p>${esc(m.book.Title)} · ${esc(m.book["Exclusive Shelf"])} · ${esc(m.book.Bookshelves || "")}<br>Read count ${esc(m.book["Read Count"] || "—")} · Date ${esc(m.book["Date Read"] || "—")}</p>${approved ? "<p>Check the existing read status and " + (shelf ? "add only " + shelf : "confirm the completion year") + " manually. Preserve reviews and previous reads.</p>" : ""}${btn("book:" + i, "Open existing book")}` : ""}
+ ${p ? `<p>Local rating: ${rating(p.rating) || "Unrated"}</p>${p.ratingMismatch ? "<p role=alert>Requested rating missing or different in snapshot.</p>" : ""}<p>${p.stage} · ${p.date || "No date"} · ${p.shelf || "No year"}</p>${p.stage !== "Verified" ? btn("submit:" + i, "Mark submitted") + btn("failed:" + i, "Mark failed") + (["Failed", "Exported"].includes(p.stage) ? btn("revoke:" + i, "Reopen decision") : "") : ""}` : ratingPicker(l) + "<small>Saved with your decision. Existing books require manual updates.</small>" + dates.replace('id="date"', 'id="date" value="' + (d?.date || "") + '"').replace('id="approx"', 'id="approx" ' + (!l.returned ? "disabled" : d?.approx ? "checked" : "")) + '<div class="actions">' + choices.map((ch, n) => btn("choose:" + i + ":" + n, ch, n === 0 ? "primary" : "")).join("") + "</div>" + (d ? btn("undo:" + i, "Undo decision") : "") + (m.book && approved ? btn("manual:" + i, "Record manual submission") : "")}
  <hr><h3>Classification rule</h3><div class="actions"><select aria-label="Rule field" id="field">${[
    "title",
    "author",
@@ -533,7 +566,7 @@ async function persist(op = "save") {
 }
 async function act(action: string) {
   if (action === "stopCovers") {
-    dialog.close();
+    if (!leaveCoverSearch()) dialog.close();
     await bridge("googleCancel");
     return;
   }
@@ -548,6 +581,25 @@ async function act(action: string) {
   try {
     let op = "save",
       message = "";
+    if (
+      [
+        "googlePaste",
+        "googlePick",
+        "googlePreview",
+        "googleRemove",
+        "localCover",
+        "removeCover",
+      ].includes(cmd) &&
+      dialog.open &&
+      get("#stars" + i)
+    ) {
+      reviewDraft = {
+        index: i,
+        stars: val("stars" + i),
+        date: val("date"),
+        approx: checked("approx"),
+      };
+    }
     if (cmd.startsWith("google")) {
       await googleAction(cmd, id, n);
       return;
@@ -563,17 +615,21 @@ async function act(action: string) {
       case "removeCover": {
         if (demo || !l) return;
         const image = await bridge(cmd, JSON.stringify(queryFor(l)));
-        if (image === null) return;
+        if (image === null) {
+          reviewDraft = undefined;
+          return;
+        }
         editions.delete(l.work);
         googleArt.delete(l.work);
         if (image) covers[l.work] = image;
         else delete covers[l.work];
-        dialog.close();
         render();
+        if (reviewDraft) resumeReview(l, i);
+        else dialog.close();
         return;
       }
       case "close":
-        dialog.close();
+        if (!leaveCoverSearch()) dialog.close();
         return;
       case "page":
         page = i;
@@ -683,6 +739,7 @@ async function act(action: string) {
         break;
       }
       case "review":
+        reviewDraft = undefined;
         review(l, i);
         return;
       case "batch": {
@@ -696,7 +753,7 @@ async function act(action: string) {
           return;
         }
         popup(
-          "<h2>Confirm finished books</h2>" +
+          "<h2>Confirm finished books</h2><p>Only checked books and their ratings will be saved.</p>" +
             selection
               .map(
                 (l, j) =>
@@ -710,7 +767,9 @@ async function act(action: string) {
                   loanDate(l) +
                   " · " +
                   esc(match(state, l).book?.["Exclusive Shelf"] || "No match") +
-                  "</label>",
+                  snapshotStars(match(state, l).book) +
+                  "</label>" +
+                  ratingPicker(l),
               )
               .join("") +
             (selection.some((x) => x.returned)
@@ -733,6 +792,7 @@ async function act(action: string) {
             choice === "Finished" && checked("approx") && !!row.returned;
           state.decisions[row.key] = {
             choice,
+            rating: rating(val("stars" + state.loans.indexOf(row))),
             approx,
             date:
               choice === "Finished"
@@ -780,7 +840,7 @@ async function act(action: string) {
           return;
         }
         popup(
-          "<h2>Export manifest</h2><p>One entry per work. No ratings or reviews. Nothing will be submitted.</p>" +
+          "<h2>Export manifest</h2><p>One entry per work. No written reviews. Nothing will be submitted.</p>" +
             rows
               .map(
                 (r) =>
@@ -792,6 +852,7 @@ async function act(action: string) {
                       r.ISBN13 || "No ISBN",
                       r["Date Read"] || "No date",
                       r.Bookshelves,
+                      "My Rating: " + (r["My Rating"] || "Unrated"),
                     ].join(" · "),
                   ) +
                   "</p>",
@@ -819,10 +880,12 @@ async function act(action: string) {
         delete state.decisions[l.key];
         break;
       case "manual":
+        state.decisions[l.key].rating = rating(val("stars" + i));
         state.pubs.push({
           key: l.key,
           work: l.work,
           stage: "Submitted",
+          rating: rating(state.decisions[l.key].rating),
           batch: new Date().toISOString(),
           shelf: inspectLoan(state, l).shelf,
           date: "",
@@ -1020,7 +1083,8 @@ async function boot() {
   await reloadCovers();
   googleEnabled = (await bridge("googleStatus")) === "on";
   document.addEventListener("visibilitychange", expireGoogle);
-  dialog.addEventListener("cancel", () => {
+  dialog.addEventListener("cancel", (event) => {
+    if (leaveCoverSearch()) event.preventDefault();
     if (busy) void bridge("googleCancel");
   });
   startup = (await bridge("startup")) === "on";
