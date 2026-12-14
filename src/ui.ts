@@ -44,8 +44,19 @@ const icon = (d: string) =>
   '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="' +
   d +
   '"/></svg>';
-const art =
-  '<svg aria-hidden="true" viewBox="0 0 260 155"><circle cx="151" cy="76" r="69" fill="#efc780"/><path fill="#225c50" d="M194 140q-5-65 45-109-6 51-38 67 22-17 53-13-16 31-51 29l-5 26M44 135Q0 109 6 78q36 9 38 57"/><g stroke-width="7" stroke-linejoin="round" fill="#fff5dc"><path stroke="#1b5148" d="M207 139H52q-21-14 0-29h155q-8 14 0 29Z"/><path stroke="#b45739" d="M35 105h135q21-14 0-29H35q9 13 0 29Z"/><path stroke="#39556b" d="M189 71H79q-19-13 0-25h110q-8 12 0 25Z"/></g><path stroke="#173d34" stroke-width="2" d="M14 144h230"/><path fill="#bc5939" d="M154 57h14v30l-7-6-7 6z"/></svg>';
+const art = '<img class="nap" src="nap.svg" alt="">';
+function jacket(l: Loan, large: boolean) {
+  const seed = Array.from(l.work).reduce(
+    (n, c) => (31 * n + c.charCodeAt(0)) >>> 0,
+    0,
+  );
+  const motif = [
+    '<circle cx="43" cy="29" r="18"/><path fill="currentColor" d="M0 57 30 26l18 19 16-13 30 30v20H0Z"/><path d="M0 80Q22 41 94 58v24H0Z"/>',
+    '<path d="M47 72Q35 11 13 16q-5 35 34 41Q30 30 49 4q21 27 1 50 12-40 35-31-2 27-33 36l-2 13Z"/><circle cx="22" cy="65" r="5"/>',
+    '<path d="M49 2q-4 33-38 38 34 6 38 39 6-32 36-39Q54 34 49 2"/><circle cx="20" cy="16" r="7"/><circle cx="76" cy="66" r="5"/>',
+  ][seed % 3];
+  return `<div role="img" aria-label="Placeholder cover" class="jacket tone${seed % 5} ${large ? "largeCover" : "cover"}"><span>${esc(Array.from(l.title.replace(/^(the|an?)\s+/i, ""))[0] || "✦")}</span><svg aria-hidden="true" viewBox="0 0 94 82">${motif}</svg><b>RELAY</b></div>`;
+}
 let state = fresh(),
   page = 0,
   demo = false,
@@ -67,7 +78,18 @@ function popup(content: string) {
     '<div class="actions">' +
     btn("close", "Cancel", "link") +
     "</div>";
+  notice("");
+  dialog.setAttribute(
+    "aria-label",
+    dialog.querySelector("h2")?.textContent || "Library Relay",
+  );
   if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  const heading = dialog.querySelector("h2");
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
 }
 function loanDate(l: Loan) {
   return l.returned
@@ -95,7 +117,7 @@ function googleSettings() {
   return demo
     ? ""
     : `<section class="panel"><h3>Google Books covers</h3>
- <p>Paste a WorldCat link in Review or look up an ISBN without a key. For title and author searches, select a personal Google Cloud project, enable Books API, then create a key in Credentials and restrict it to Books API.</p>
+ <details><summary>How to get a key</summary><p>WorldCat links and ISBN searches work without a key. For title and author searches, select a personal Google Cloud project, enable Books API, then create a key in Credentials and restrict it to Books API.</p></details>
  <p>${googleEnabled ? "Key entered for this session." : "No key entered."} Keys and Google thumbnails are temporary. Searches require confirmation.</p>
  <div class="actions">${btn("googleSetup", "Open Google Cloud")}${btn("googleKey", googleEnabled ? "Replace session key" : "Enter session key")}${googleEnabled ? btn("googleClear", "Clear key") : ""}</div></section>`;
 }
@@ -196,7 +218,7 @@ let reviewDraft:
 function resumeReview(l: Loan, i: number) {
   review(l, i);
   if (reviewDraft && get("#stars" + i)) {
-    get<HTMLSelectElement>("#stars" + i).value = reviewDraft.stars;
+    showRating(get<HTMLInputElement>("#stars" + i), reviewDraft.stars);
     get<HTMLInputElement>("#date").value = reviewDraft.date;
     get<HTMLInputElement>("#approx").checked = reviewDraft.approx;
   }
@@ -313,7 +335,7 @@ function coverArt(l: Loan, large = false) {
         '" src="data:image/jpeg;base64,' +
         esc(jpeg) +
         '">'
-    : '<div class="cover" aria-hidden="true">' + esc(l.title[0]) + "</div>";
+    : jacket(l, large);
 }
 async function reloadCovers() {
   if (!demo)
@@ -448,8 +470,42 @@ function snapshotStars(book?: Row) {
     : "";
 }
 function ratingPicker(l: Loan) {
-  const current = rating(state.decisions[l.key]?.rating);
-  return `<label>Local rating <select id="stars${state.loans.indexOf(l)}" aria-label="Local rating for ${esc(l.title)}"><option value="">Unrated (clear)</option>${[1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${String(n) === current ? "selected" : ""}>${n} ${"★".repeat(n)}</option>`).join("")}</select></label>`;
+  const i = state.loans.indexOf(l),
+    current = rating(state.decisions[l.key]?.rating);
+  return `<div class="rating"><span>Local rating</span><input id="stars${i}" type="hidden" value="${current}">
+ <div role="radiogroup" aria-label="Local rating for ${esc(l.title)}">${[1, 2, 3, 4, 5].map((n) => `<button class="star" type="button" data-score="${n}" role="radio" aria-label="${n} ${n === 1 ? "star" : "stars"}" aria-checked="${n === Number(current)}" tabindex="${n === (Number(current) || 1) ? 0 : -1}" data-lit="${n <= Number(current)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 3.1 6.5 7.1 1-5.2 5.1 1.3 7.1-6.3-3.4-6.3 3.4L7 14.6 1.8 9.5l7.1-1Z"/></svg></button>`).join("")}</div>
+ <button class="clear" data-score="" aria-label="Clear local rating for ${esc(l.title)}">Clear</button></div>`;
+}
+function showRating(input: HTMLInputElement, score: string, focus = false) {
+  input.value = score;
+  input
+    .parentElement!.querySelectorAll<HTMLButtonElement>(".star")
+    .forEach((star, j) => {
+      star.dataset.lit = String(j < Number(score));
+      star.setAttribute("aria-checked", String(j + 1 === Number(score)));
+      star.tabIndex = j + 1 === (Number(score) || 1) ? 0 : -1;
+      if (focus && star.tabIndex === 0) star.focus();
+    });
+}
+function ratingEvent(event: MouseEvent | KeyboardEvent) {
+  const button = (event.target as Element).closest<HTMLButtonElement>(
+    "[data-score]",
+  );
+  if (!button || busy) return;
+  let score = button.dataset.score!;
+  if (event instanceof KeyboardEvent) {
+    if (!score) return;
+    if (["ArrowLeft", "ArrowUp"].includes(event.key))
+      score = String(((Number(score) + 3) % 5) + 1);
+    else if (["ArrowRight", "ArrowDown"].includes(event.key))
+      score = String((Number(score) % 5) + 1);
+    else if (/^[0-5]$/.test(event.key))
+      score = event.key === "0" ? "" : event.key;
+    else if (["Delete", "Backspace"].includes(event.key)) score = "";
+    else return;
+    event.preventDefault();
+  }
+  showRating(button.closest(".rating")!.querySelector("input")!, score, true);
 }
 function card(l: Loan, batch: ReturnType<typeof plan>) {
   const i = state.loans.indexOf(l),
@@ -470,20 +526,33 @@ function card(l: Loan, batch: ReturnType<typeof plan>) {
               ? "Check reread"
               : "Check manually"
         : d?.choice || c.bucket);
-  return `<article>${coverArt(l)}<div class="grow"><h3>${esc(l.title)}</h3>${!demo && editions.has(l.work) && !covers[l.work] ? "<small>Cover choices available in Review</small>" : ""}<p>${esc(l.author || "Unknown author")} · ${esc(l.format || "Unknown format")}</p><small>IndyPL · ${loanDate(l)} · ${esc(c.reason)} (${c.confidence})</small><br><small>Goodreads · ${m.label}${m.book ? " · " + esc(m.book["Exclusive Shelf"]) + " " + esc(m.book.Bookshelves || "") : ""}${snapshotStars(m.book)}</small>
- ${d ? "<p>Local rating: " + (rating(d.rating) || "Unrated") + "</p>" : ""}
- ${approved ? "<p>Finished " + (d.date || "date unknown") + (d.approx ? " (approx.)" : "") + " · " + (shelf || "No yearly shelf") + "</p>" : ""}
- ${p ? "<small>" + esc(p.batch) + " · " + (p.isbn || "No ISBN") + "</small>" : ""}</div><span class="tag ${m.ambiguous || c.bucket === "Uncertain" ? "warn" : ""}">${tag}</span>${btn("review:" + i, d ? "Details" : "Review")}</article>`;
+  const warning =
+    m.ambiguous ||
+    c.bucket === "Uncertain" ||
+    p?.ratingMismatch ||
+    batch.conflicts.has(l) ||
+    batch.manual.has(l);
+  const score = rating(d?.rating);
+  return `<article class="book">
+  ${coverArt(l)}<div class="grow">
+  <div class="format">${esc(l.format || "Unknown format")}<span> · </span>${loanDate(l)}</div>
+  <h3>${esc(l.title)}</h3><p>${esc(l.author || "Unknown author")}${score ? ` <span class="savedStars" aria-label="Local rating ${score} out of 5">${"★".repeat(Number(score))}</span>` : ""}</p>
+  ${!demo && editions.has(l.work) && !covers[l.work] ? "<strong class=available>Cover choices available</strong>" : ""}
+  <small class="${m.ambiguous ? "warn" : ""}">Goodreads · ${m.label}${m.book ? " · " + esc(m.book["Exclusive Shelf"]) + snapshotStars(m.book) : ""}</small>
+  ${page === 2 || c.bucket === "Uncertain" ? "<small>" + esc(c.reason) + " · " + esc(c.confidence) + " confidence</small>" : ""}
+  ${approved ? "<small>Finished " + (d.date || "date unknown") + (d.approx ? " (approx.)" : "") + " · " + (shelf || "No yearly shelf") + "</small>" : ""}
+  ${p ? "<small>" + esc(p.batch) + " · " + (p.isbn || "No ISBN") + "</small>" : ""}</div>
+  <div class="bookActions">${tag === "Eligible" ? "" : `<span class="tag ${warning ? "warn" : ""}">${tag}</span>`}<button class="openBook" data-action="review:${i}" aria-label="${d ? "Details for" : "Review"} ${esc(l.title)}">${d ? "Details" : "Review"}</button></div></article>`;
 }
 function settings() {
-  return `<section class="panel"><h3>Local checks</h3><p>Save Borrowing History or IndyPL PDFs together in a dedicated local folder. Choose it after saving the first PDF. When enabled, checks run about 30 seconds after a change. They pause during editing, dialogs and demo mode. Prints without audience information need review or a rule.</p>
- ${!demo ? btn("folder", state.folder ? "Change watched folder" : "Watch PDF folder") : ""}<p>Periodic checks also reread your selected files.</p>
+  return `<section class="panel"><h3>Local checks</h3><details><summary>How folder checks work</summary><p>Save Borrowing History or IndyPL PDFs together in a dedicated local folder. Choose it after saving the first PDF. When enabled, checks run about 30 seconds after a change. They pause during editing, dialogs and demo mode. Prints without audience information need review or a rule.</p></details>
+ ${!demo ? btn("folder", state.folder ? "Change watched folder" : "Watch PDF folder") : ""}
  <label>Backfill from <input type="date" id="start" value="${state.start}"></label><label>Every <input type="number" min="0" max="8760" id="hours" value="${state.hours}"> hours · 0 turns checks off</label>
  <label><input type="checkbox" id="notify" ${state.notify ? "checked" : ""}> Notify me about new loans and errors</label>
  <div class="actions">${btn("prefs", "Save settings", "primary")}${!demo ? btn("toggle", startup ? "Disable launch at login" : "Launch at login") : ""}${state.source ? btn("detach", "Disconnect source") : ""}</div>
  <small>The cutoff uses checkout dates when returns are missing. Changes to the start date apply on the next import. Saved loans stay in History.</small></section>
- <section class="panel"><h3>Classification rules</h3><p>Open a book to preview a rule. Your individual decisions take priority.</p>${state.rules.map((r, i) => "<p>" + r.field + " · " + esc(r.value) + " → " + r.bucket + " " + btn("remove:" + i, "Remove") + "</p>").join("")}</section>
- ${googleSettings()}<section class="panel"><h3>Data &amp; recovery</h3><p>Exports may contain personal data. Save them in a private local folder.</p><div class="actions">${btn("all", "All records · JSON")}${btn("new", "Latest new loans · CSV")}${btn("allcsv", "All loans · CSV")}${btn("reset", "Reset local library", "danger")}</div><h3>Recent errors</h3>${state.errors.map((e) => "<p>" + esc(e) + "</p>").join("") || "<p>No errors logged.</p>"}</section>`;
+ <details class="panel"><summary>Classification rules (${state.rules.length})</summary><p>Open a book to preview a rule. Your individual decisions take priority.</p>${state.rules.map((r, i) => "<p>" + r.field + " · " + esc(r.value) + " → " + r.bucket + " " + btn("remove:" + i, "Remove") + "</p>").join("")}</details>
+ ${googleSettings()}<details class="panel" ${state.failures ? "open" : ""}><summary>Data &amp; recovery</summary><p>Exports may contain personal data. Save them in a private local folder.</p><div class="actions">${btn("all", "All records · JSON")}${btn("new", "Latest new loans · CSV")}${btn("allcsv", "All loans · CSV")}${btn("reset", "Reset local library", "danger")}</div><h3>Recent errors</h3>${state.errors.map((e) => "<p>" + esc(e) + "</p>").join("") || "<p>No errors logged.</p>"}</details>`;
 }
 function render() {
   const groups = state.loans.map((l) => ({ l, ...inspectLoan(state, l) }));
@@ -498,38 +567,41 @@ function render() {
     (g) => !filter || norm(g.l.title + " " + g.l.author).includes(norm(filter)),
   );
   const batch = plan(state);
+  const savedArt = list.filter((g) => covers[g.l.work]).length;
   const controls = demo
     ? btn("demo", "Exit demo", "primary")
-    : btn("add", "Add return") +
-      btn("goodreads", "Import Goodreads") +
-      btn("library", "Import returns", "primary");
-  const summary = `<div class="panel"><div class="row"><h3>IndyPL</h3>${btn("indy", "Open borrowing history", "link")}</div><p>${state.folder ? "Watching IndyPL PDFs" : state.source ? "Local file connected" : demo ? "Sample returns" : "Import printed PDFs, CSV or JSON"} · ${groups.length} loans</p><small>Last check ${stamp(state.last)} · Next ${stamp(due(state))}</small><hr><div class="row"><h3>Goodreads</h3>${btn("gr", "Open import / export", "link")}</div><p>${state.books.length} books · ${state.snapshot ? "Snapshot " + stamp(state.snapshot) : "Awaiting CSV"}</p>${state.snapshot ? ["read", "to-read", "currently-reading"].map((s) => '<span class="tag">' + state.books.filter((b) => b["Exclusive Shelf"] === s).length + " " + s + "</span> ").join("") : ""}</div>`;
+    : btn(
+        "imports",
+        icon("M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6") + "Import",
+        "import",
+      );
+  const summary = `<div class="sources"><section><div class="row"><h3>IndyPL</h3>${btn("indy", "Open borrowing history", "link")}</div><p>${state.folder ? "Watching IndyPL PDFs" : state.source ? "Local file connected" : demo ? "Sample returns" : "Import printed PDFs, CSV or JSON"} · ${groups.length} loans</p><small>Last check ${stamp(state.last)} · Next ${stamp(due(state))}</small></section><section><div class="row"><h3>Goodreads</h3>${btn("gr", "Open import / export", "link")}</div><p>${state.books.length} books · ${state.snapshot ? "Snapshot " + stamp(state.snapshot) : "Awaiting CSV"}</p>${state.snapshot ? ["read", "to-read", "currently-reading"].map((s) => '<span class="tag">' + state.books.filter((b) => b["Exclusive Shelf"] === s).length + " " + s + "</span> ").join("") : ""}</section></div>`;
   get("#app").innerHTML =
-    `<aside><div class="brand">${icon("M3 3v18 M8 3v18 M13 4l7 16 M12 8l6-3 M17 18l5-2")}Library Relay</div><nav>${sections.map((s, i) => btn("page:" + i, icon(paths[i]) + s + (i === 1 ? "<b>" + queue.length + "</b>" : ""), page === i ? "active" : "")).join("")}</nav><small>● &nbsp; ${demo ? "Demo · in memory" : "Stored on this Mac"}</small>${btn("sync", icon("M4 11a8 8 0 1 1 1 6M4 4v7h7"), "link").replace("</button>", "Sync now</button>")}</aside>
- <main><header><div><div class="eyebrow">${demo ? "Sample library · unsaved" : "My library"}</div><h1>${sections[page]}</h1></div><div class="actions">${controls}</div></header>
+    `<aside><div class="brand">${'<svg aria-hidden="true" viewBox="0 0 40 40"><rect x="3" y="10" width="8" height="26" rx="2" fill="#c95436"/><rect x="13" y="4" width="9" height="32" rx="2" fill="#226050"/><path d="M23 12l8-3 8 24-8 3Z" fill="#eba530"/><path d="M5 16h4m6 13h5m-5 3h5m8-15 3-1" stroke="white" stroke-width="2"/></svg>'}Library Relay</div><nav>${sections.map((s, i) => btn("page:" + i, icon(paths[i]) + s + (i === 1 ? "<b>" + queue.length + "</b>" : ""), page === i ? "active" : "").replace("<button ", page === i ? '<button aria-current="page" ' : "<button ")).join("")}</nav><small>● &nbsp; ${demo ? "Demo · in memory" : "Stored on this Mac"}</small>${btn("sync", icon("M4 11a8 8 0 1 1 1 6M4 4v7h7"), "link").replace("</button>", "Sync now</button>")}</aside>
+ <main><header><div>${demo ? '<div class="eyebrow">Sample library · unsaved</div>' : ""}<h1>${sections[page]}</h1></div><div class="actions">${controls}</div></header>
  ${state.failures ? '<p class="tag warn">Check failed. Last successful import preserved. See Settings.</p>' : ""}
  ${
    page === 0
-     ? `<section class="hero"><div><h2>${groups.length ? queue.length + " to review" : "From returns to reads"}</h2><p>${groups.length ? "Choose what you finished. Only you decide what goes to Goodreads." : "Start with your Goodreads export, then add your library returns. Your reading history stays on this Mac."}</p>${groups.length ? btn("page:1", "Review returns →", "primary") : btn("demo", "Try sample library →", "primary")}</div>${art}</section>
- <div class="cards">${["Review", "Excluded", "Finished"].map((s, i) => btn("page:" + [1, 2, 4][i], s + "<strong>" + [queue, excluded, approved][i].length + "</strong>")).join("")}</div>${summary}
- <h2>Up next</h2>${
-   queue
-     .slice(0, 3)
-     .map((g) => card(g.l, batch))
-     .join("") || "<p>No pending returns.</p>"
- }`
+     ? `<section class="hero"><div><h2>${groups.length ? (queue.length ? queue.length + (queue.length === 1 ? " book" : " books") + " to review" : "All caught up") : "From returns to reads"}</h2><p>${groups.length ? (queue.length ? "Choose which returns belong on your shelves." : "Your review queue is empty. Time for another chapter.") : "Start with your Goodreads export, then add your library returns. Your reading history stays on this Mac."}</p>${groups.length ? (queue.length ? btn("page:1", "Review returns →", "primary") : btn("page:3", "Browse history →", "primary")) : btn("demo", "Try sample library →", "primary")}</div>${art}</section>
+ ${groups.length ? `<div class="totals">${["In history", "Excluded", "Finished"].map((s, i) => btn("page:" + [3, 2, 4][i], "<strong>" + [groups, excluded, approved][i].length + "</strong> " + s)).join("")}</div>` : ""}
+ ${queue.length ? "<h2>Up next</h2>" : ""}${queue
+   .slice(0, 3)
+   .map((g) => card(g.l, batch))
+   .join("")}<h2>Sources</h2>${summary}`
      : page === 5
        ? settings()
        : `
  ${
    page === 4
      ? `<div class="panel"><h3>Goodreads handoff</h3>${batch.conflicts.size ? "<p role=alert>Conflicting ratings omitted. Use Details to set the same rating on duplicate finishes or undo one.</p>" : ""}<p>Export new books only. For existing books, check the shelf and reread details manually. Import a fresh snapshot to verify changes.</p><div class="actions">${btn("preview", "Export approved (" + batch.rows.length + ")", "primary")}${btn("gr", "Open import page")}</div>
- <label>Yearly shelf URL verified by you <input type="url" id="link" placeholder="Paste your Goodreads shelf URL" value="${esc(state.link)}"></label>${btn("link", "Save verified link")}${state.link ? btn("shelf", "Open Goodreads shelf") + btn("copy", "Copy link") : ""}</div>`
+ <details><summary>Yearly shelf</summary><label>Yearly shelf URL verified by you <input type="url" id="link" placeholder="Paste your Goodreads shelf URL" value="${esc(state.link)}"></label>${btn("link", "Save verified link")}${state.link ? btn("shelf", "Open Goodreads shelf") + btn("copy", "Copy link") : ""}</details></div>`
      : ""
  }
- <div class="row"><h2>${list.length} ${page === 4 ? "finished" : "loans"}</h2><div class="actions"><input type="search" id="filter" aria-label="Search title or author" placeholder="Title or author" value="${esc(filter)}">${btn("search", "Search")}${page === 1 && !demo ? btn("covers", "Find covers") : ""}${page === 1 ? btn("batch", "Batch review", "soft") : ""}</div></div>
- ${page === 1 && !demo ? "<small>" + list.filter((g) => covers[g.l.work]).length + " of " + list.length + " covers saved on this Mac · Open Library or local images</small>" : ""}
- ${list.map((g) => card(g.l, batch)).join("") || '<div class="panel empty">No books here yet.</div>'}`
+ <div class="toolbar"><div class="search"><input type="search" id="filter" aria-label="Search title or author" placeholder="Search title or author" value="${esc(filter)}"><button aria-label="Search" data-action="search">${icon("M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0")}</button></div>
+ ${page === 1 && !demo ? btn("covers", icon("M3 4h18v16H3z M3 16l5-5 5 5 3-3 5 5 M14 9h2") + "Find covers") : ""}
+ ${page === 1 ? btn("batch", "Batch review", "primary") : ""}</div>
+ <div class="listMeta">${list.length} ${page === 4 ? "finished" : list.length === 1 ? "loan" : "loans"}${page === 1 && !demo ? " · " + savedArt + (savedArt === 1 ? " cover" : " covers") + " saved locally" : ""}</div>
+ ${list.map((g) => card(g.l, batch)).join("") || `<div class="empty">${art}<h2>${filter ? "No matching books" : page === 1 ? "All caught up" : "Nothing on this shelf yet"}</h2><p>${filter ? "Try a different title or author." : "Your books will appear here as you import and review them."}</p></div>`}`
  }</main>`;
   if (!demo) void bridge("count", queue.length ? String(queue.length) : "");
 }
@@ -545,10 +617,13 @@ const dates =
   '<label>Finished on <input type="date" id="date"> (optional)</label><label><input type="checkbox" id="approx"> Use the return date where available. Checkout dates are never used.</label>';
 function review(l: Loan, i: number) {
   const { m, c, d, p, shelf, approved } = inspectLoan(state, l);
-  popup(`${!demo && (covers[l.work] || googleArt.has(l.work)) ? coverArt(l, true) : ""}<h2>${esc(l.title)}</h2>${demo ? "" : '<div class="actions">' + btn("localCover:" + i, covers[l.work] ? "Replace cover" : "Add local cover", "link") + (covers[l.work] ? btn("removeCover:" + i, "Remove cover", "link") : googleButtons(l, i)) + "</div>"}<p>${esc(l.author)} · ${esc(l.format)} · ${esc(l.audience || "Unknown audience")}</p><p>${c.bucket} · ${esc(c.reason)} · ${c.confidence} confidence</p><p>${loanDate(l)} · ISBN ${l.isbn || "—"}</p>
- <p>Goodreads · ${m.label}${snapshotStars(m.book)}</p>${m.book ? `<p>${esc(m.book.Title)} · ${esc(m.book["Exclusive Shelf"])} · ${esc(m.book.Bookshelves || "")}<br>Read count ${esc(m.book["Read Count"] || "—")} · Date ${esc(m.book["Date Read"] || "—")}</p>${approved ? "<p>Check the existing read status and " + (shelf ? "add only " + shelf : "confirm the completion year") + " manually. Preserve reviews and previous reads.</p>" : ""}${btn("book:" + i, "Open existing book")}` : ""}
- ${p ? `<p>Local rating: ${rating(p.rating) || "Unrated"}</p>${p.ratingMismatch ? "<p role=alert>Requested rating missing or different in snapshot.</p>" : ""}<p>${p.stage} · ${p.date || "No date"} · ${p.shelf || "No year"}</p>${p.stage !== "Verified" ? btn("submit:" + i, "Mark submitted") + btn("failed:" + i, "Mark failed") + (["Failed", "Exported"].includes(p.stage) ? btn("revoke:" + i, "Reopen decision") : "") : ""}` : ratingPicker(l) + "<small>Saved with your decision. Existing books require manual updates.</small>" + dates.replace('id="date"', 'id="date" value="' + (d?.date || "") + '"').replace('id="approx"', 'id="approx" ' + (!l.returned ? "disabled" : d?.approx ? "checked" : "")) + '<div class="actions">' + choices.map((ch, n) => btn("choose:" + i + ":" + n, ch, n === 0 ? "primary" : "")).join("") + "</div>" + (d ? btn("undo:" + i, "Undo decision") : "") + (m.book && approved ? btn("manual:" + i, "Record manual submission") : "")}
- <hr><h3>Classification rule</h3><div class="actions"><select aria-label="Rule field" id="field">${[
+  popup(`<div class="bookHead">${coverArt(l, true)}<div><div class="format">${esc(l.format || "Unknown format")} · ${loanDate(l)}</div><h2>${esc(l.title)}</h2><p>${esc(l.author)}</p>
+  <small class="${m.ambiguous ? "warn" : ""}">Goodreads · ${m.label}${snapshotStars(m.book)}</small>
+  ${c.bucket === "Uncertain" ? `<p class="warn">${c.bucket} · ${esc(c.reason)}</p>` : ""}</div></div>
+  ${demo ? "" : '<details class="artTools"><summary>Cover options' + (editions.has(l.work) ? " · Choices available" : "") + '</summary><div class="actions">' + btn("localCover:" + i, covers[l.work] ? "Replace cover" : "Add local cover", "link") + (covers[l.work] ? btn("removeCover:" + i, "Remove cover", "link") : googleButtons(l, i)) + "</div></details>"}
+  ${m.book ? `<p>${esc(m.book.Title)} · ${esc(m.book["Exclusive Shelf"])} · ${esc(m.book.Bookshelves || "")}<br>Read count ${esc(m.book["Read Count"] || "—")} · Date ${esc(m.book["Date Read"] || "—")}</p>${approved ? "<p>Check the existing read status and " + (shelf ? "add only " + shelf : "confirm the completion year") + " manually. Preserve reviews and previous reads.</p>" : ""}${btn("book:" + i, "Open existing book")}` : ""}
+ ${p ? `<p>Local rating: ${rating(p.rating) || "Unrated"}</p>${p.ratingMismatch ? "<p role=alert>Requested rating missing or different in snapshot.</p>" : ""}<p>${p.stage} · ${p.date || "No date"} · ${p.shelf || "No year"}</p>${p.stage !== "Verified" ? btn("submit:" + i, "Mark submitted") + btn("failed:" + i, "Mark failed") + (["Failed", "Exported"].includes(p.stage) ? btn("revoke:" + i, "Reopen decision") : "") : ""}` : ratingPicker(l) + "<small>Saved with your decision. Existing books require manual updates.</small>" + dates.replace('id="date"', 'id="date" value="' + (d?.date || "") + '"').replace('id="approx"', 'id="approx" ' + (!l.returned ? "disabled" : d?.approx ? "checked" : "")) + '<div class="actions decisions">' + choices.map((ch, n) => btn("choose:" + i + ":" + n, ch, n === 0 ? "primary" : "")).join("") + "</div>" + (d ? btn("undo:" + i, "Undo decision") : "") + (m.book && approved ? btn("manual:" + i, "Record manual submission") : "")}
+ <details class="rules"><summary>Book details &amp; classification rule</summary><p>${esc(l.audience || "Unknown audience")} · ISBN ${l.isbn || "—"}<br>${c.bucket} · ${esc(c.reason)} · ${c.confidence} confidence</p><div class="actions"><select aria-label="Rule field" id="field">${[
    "title",
    "author",
    "series",
@@ -557,7 +632,7 @@ function review(l: Loan, i: number) {
    .map((k) => "<option>" + k + "</option>")
    .join(
      "",
-   )}</select><select aria-label="Bucket" id="bucket">${buckets.map((k) => "<option>" + k + "</option>").join("")}</select>${btn("rule:" + i, "Preview")}</div>`);
+   )}</select><select aria-label="Bucket" id="bucket">${buckets.map((k) => "<option>" + k + "</option>").join("")}</select>${btn("rule:" + i, "Preview")}</div></details>`);
 }
 let rule: Rule;
 let selection: Loan[] = [];
@@ -604,7 +679,13 @@ async function act(action: string) {
       await googleAction(cmd, id, n);
       return;
     }
+    if (["goodreads", "library", "add"].includes(cmd)) dialog.close();
     switch (cmd) {
+      case "imports":
+        popup(
+          `<h2>Bring in books</h2><p>Choose a local file or enter a return by hand.</p><div class="importList">${btn("goodreads", "Import Goodreads<small>Library export · CSV</small>")}${btn("library", "Import returns<small>IndyPL print · PDF, CSV or JSON</small>")}${btn("add", "Add return<small>Enter one book manually</small>")}</div>`,
+        );
+        return;
       case "covers":
         if (!demo && page === 1) previewCovers();
         return;
@@ -632,6 +713,7 @@ async function act(action: string) {
         if (!leaveCoverSearch()) dialog.close();
         return;
       case "page":
+        notice("");
         page = i;
         filter = "";
         window.scrollTo(0, 0);
@@ -753,29 +835,17 @@ async function act(action: string) {
           return;
         }
         popup(
-          "<h2>Confirm finished books</h2><p>Only checked books and their ratings will be saved.</p>" +
+          '<h2>Confirm finished books</h2><p>Only checked books and their ratings will be saved.</p><strong class="selectedCount" aria-live="polite">0 selected</strong>' +
             selection
               .map(
                 (l, j) =>
-                  '<label><input type="checkbox" id="pick' +
-                  j +
-                  '"> ' +
-                  esc(l.title) +
-                  " · " +
-                  esc(l.author) +
-                  " · " +
-                  loanDate(l) +
-                  " · " +
-                  esc(match(state, l).book?.["Exclusive Shelf"] || "No match") +
-                  snapshotStars(match(state, l).book) +
-                  "</label>" +
-                  ratingPicker(l),
+                  `<div class="batchBook"><label><input type="checkbox" id="pick${j}"><span>${esc(l.title)}<small>${esc(l.author)} · ${loanDate(l)} · ${esc(match(state, l).book?.["Exclusive Shelf"] || "No match")}${snapshotStars(match(state, l).book)}</small></span></label>${ratingPicker(l)}</div>`,
               )
               .join("") +
             (selection.some((x) => x.returned)
               ? dates
               : dates.replace('id="approx"', 'id="approx" disabled')) +
-            btn("approve", "Finish selected", "primary"),
+            '<button class="primary" data-action="approve" disabled>Finish selected</button>',
         );
         return;
       }
@@ -1020,8 +1090,23 @@ async function act(action: string) {
       googleArt.clear();
       editions.clear();
     }
+    const rowIndex = ["choose", "undo"].includes(cmd)
+      ? Array.from(document.querySelectorAll(".openBook")).findIndex(
+          (b) => b.getAttribute("data-action") === "review:" + id,
+        )
+      : -1;
     dialog.close();
     render();
+    if (cmd === "search") get("#filter").focus();
+    if (cmd === "page") get("nav .active").focus({ preventScroll: true });
+    if (rowIndex >= 0) {
+      const actions = document.querySelectorAll<HTMLButtonElement>(".openBook");
+      (
+        actions[Math.min(rowIndex, actions.length - 1)] ||
+        get("#filter") ||
+        get("nav .active")
+      ).focus();
+    }
     if (message) notice(message);
     if (cmd === "auto" && state.notify && state.recent.length)
       void bridge("notify", message);
@@ -1089,6 +1174,16 @@ async function boot() {
   });
   startup = (await bridge("startup")) === "on";
   render();
+  dialog.addEventListener("click", ratingEvent);
+  dialog.addEventListener("keydown", ratingEvent);
+  dialog.addEventListener("change", () => {
+    const count = dialog.querySelectorAll(".batchBook input:checked").length;
+    const total = dialog.querySelector(".selectedCount");
+    if (total) {
+      total.textContent = count + " selected";
+      get<HTMLButtonElement>('[data-action="approve"]').disabled = !count;
+    }
+  });
   document.addEventListener("click", (e) => {
     const a = (e.target as Element).closest("button")?.dataset.action;
     if (a) void act(a);

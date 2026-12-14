@@ -64,7 +64,10 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
           })),
         );
       }
-      if (op === "load") return saved;
+      if (op === "load") {
+        await loaded;
+        return saved;
+      }
       if (op === "covers") return JSON.stringify(images);
       if (op === "reset") for (const k in images) delete images[k];
       if (op === "lookupCover" || op === "localCover") {
@@ -97,7 +100,19 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
         messageHandlers: { relay: { postMessage: window.fake } },
       };
     });
+    const shot = async (name) =>
+      page.screenshot({ path: "build/" + name + ".png" });
+    const star = (i, n) =>
+      page.locator(
+        "#stars" + i + ' ~ [role=radiogroup] [data-score="' + n + '"]',
+      );
     const click = async (a) => {
+      if (["goodreads", "library", "add"].includes(a)) await click("imports");
+      const target = page.locator('[data-action="' + a + '"]').first();
+      const summary = target.locator(
+        "xpath=ancestor::details[not(@open)]/summary",
+      );
+      if (await summary.count()) await summary.click();
       await page
         .locator('[data-action="' + a + '"]')
         .first()
@@ -105,22 +120,52 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
       await page.waitForSelector("body[aria-busy=false]", { timeout: 3000 });
     };
     const text = () => page.locator("body").innerText();
+    let release;
+    const loaded = new Promise((resolve) => {
+      release = resolve;
+    });
     await page.goto(
       require("node:url").pathToFileURL(
         path.resolve("build/Library Relay.app/Contents/Resources/index.html"),
       ).href,
     );
+    await page.waitForSelector(".loading");
+    await shot("loading");
+    release();
     await page.waitForSelector("h1");
     assert.match(await text(), /From returns/);
+    await shot("welcome");
     await click("goodreads");
     await click("library");
     await click("sync");
     assert.equal(JSON.parse(saved).loans.length, 7);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const width of [1150, 350]) {
+      await page.setViewportSize({ width, height: 780 });
+      for (const i of [0, 2, 3, 4, 5, 1]) {
+        await click("page:" + i);
+        assert.ok(
+          await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+        );
+        await shot("page-" + i + "-" + width);
+      }
+    }
+    await page.setViewportSize({ width: 1150, height: 780 });
+    await page.fill("#filter", "no-such-book");
+    await page.press("#filter", "Enter");
+    await page.waitForSelector(".empty");
+    assert.equal(await page.locator("#filter:focus").count(), 1);
+    await shot("no-results");
     await click("page:1");
     assert.equal(requests.length, 0);
     const beforeCovers = saved;
     await click("review:0");
-    await page.selectOption("#stars0", "4");
+    await star(0, 1).press("ArrowRight");
+    assert.equal(await page.inputValue("#stars0"), "2");
+    await star(0, 2).press("ArrowDown");
+    assert.equal(await star(0, 3).getAttribute("aria-checked"), "true");
+    await star(0, 4).click();
+    await shot("review-design");
     await page.fill("#date", "2026-01-01");
     await click("googlePaste:0");
     await page.keyboard.press("Escape");
@@ -162,7 +207,7 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await click("close");
     assert.equal(searches.length, 1);
     mode = "pending";
-    await page.selectOption("#stars6", "3");
+    await star(6, 3).click();
     await click("googlePreview:6");
     await page.locator('[data-action="googleSearch:6"]').click();
     await click("stopCovers");
@@ -196,7 +241,7 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     assert.equal(saved, beforeCovers);
     assert.equal(await page.locator("img.cover").count(), 3);
     await click("review:0");
-    await page.selectOption("#stars0", "3");
+    await star(0, 3).click();
     await click("localCover:0");
     assert.equal(await page.inputValue("#stars0"), "3");
     await click("close");
@@ -245,25 +290,30 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await click("close");
     assert.equal(await page.locator("img.cover").count(), 2);
     await click("review:0");
-    await page.locator("#stars0").press("5");
+    await star(0, 1).press("5");
     await page.keyboard.press("Tab");
     assert.equal(await page.inputValue("#stars0"), "5");
     assert.deepEqual(JSON.parse(saved).decisions, {});
     await click("choose:0:5");
+    assert.equal(await page.locator(".openBook:focus").count(), 1);
     await click("sync");
     await page.reload();
     await click("page:1");
     await click("review:0");
     assert.equal(await page.inputValue("#stars0"), "5");
-    await page.selectOption("#stars0", "");
+    await page.locator(".clear").click();
     await click("choose:0:5");
     await click("review:0");
     assert.equal(await page.inputValue("#stars0"), "");
     await click("undo:0");
     await click("batch");
-    await page.selectOption("#stars0", "4");
+    assert.equal(
+      await page.locator('[data-action="approve"]').isDisabled(),
+      true,
+    );
+    await star(0, 4).click();
     assert.equal(await page.inputValue("#stars1"), "");
-    await page.selectOption("#stars1", "3");
+    await star(1, 3).click();
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(
       await page
@@ -274,13 +324,14 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await page.setViewportSize({ width: 1150, height: 780 });
     await page.check("#pick0");
     await page.check("#pick1");
+    assert.equal(await page.innerText(".selectedCount"), "2 selected");
     await page.check("#approx");
     await click("approve");
     await page.reload();
     await click("page:4");
     await click("review:1");
     assert.match(await text(), /Goodreads My Rating: 2/);
-    await page.selectOption("#stars1", "5");
+    await star(1, 5).click();
     await click("manual:1");
     assert.equal(JSON.parse(saved).pubs[0].rating, "5");
     await click("goodreads");
@@ -334,6 +385,7 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     expire();
     await page.reload();
     await page.waitForSelector("text=Check failed.", { timeout: 3000 });
+    await shot("error");
     assert.equal(JSON.parse(saved).last, 1);
     file = JSON.stringify([
       ...JSON.parse(data),
@@ -369,6 +421,28 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await click("delete");
     assert.equal(JSON.parse(saved).loans.length, 0);
     assert.deepEqual(images, {});
+    file = JSON.stringify([
+      {
+        title:
+          "The Extraordinarily Long Name of a Little Book " + "abc".repeat(30),
+        author: "",
+        returned: "2026-05-02",
+      },
+    ]);
+    await click("library");
+    await click("page:3");
+    assert.match(await text(), /Unknown format/);
+    assert.equal(await page.locator(".book small.warn").count(), 1);
+    await click("review:0");
+    assert.ok(
+      await page.evaluate(
+        () =>
+          document.body.scrollWidth <= innerWidth &&
+          document.querySelector("dialog").scrollWidth <=
+            document.querySelector("dialog").clientWidth,
+      ),
+    );
+    await shot("long-title");
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
