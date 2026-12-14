@@ -214,13 +214,16 @@ function coverPicker(l: Loan, i: number) {
 }
 // The cover picker replaces the review dialog. Preserve edits only for this review.
 let reviewDraft:
-  { index: number; stars: string; date: string; approx: boolean } | undefined;
+  { index: number; stars: string; date: string; estimate: string } | undefined;
 function resumeReview(l: Loan, i: number) {
   review(l, i);
   if (reviewDraft && get("#stars" + i)) {
     showRating(get<HTMLInputElement>("#stars" + i), reviewDraft.stars);
-    get<HTMLInputElement>("#date").value = reviewDraft.date;
-    get<HTMLInputElement>("#approx").checked = reviewDraft.approx;
+    setReadDate(
+      get<HTMLInputElement>("#date"),
+      reviewDraft.date,
+      reviewDraft.estimate,
+    );
   }
   reviewDraft = undefined;
 }
@@ -613,16 +616,73 @@ const choices = [
   "Not mine",
   "Defer",
 ];
-const dates =
-  '<label>Finished on <input type="date" id="date"> (optional)</label><label><input type="checkbox" id="approx"> Use the return date where available. Checkout dates are never used.</label>';
+function readDateField(l: Loan, id = "date") {
+  const decision = state.decisions[l.key];
+  // A previously saved blank is intentional. Only suggest dates for new finishes.
+  const finished = decision?.choice === "Finished";
+  const date = finished ? decision.date : l.checkout || "";
+  const estimate = finished
+    ? decision.approx
+      ? "Saved estimate"
+      : ""
+    : date
+      ? "Checkout estimate"
+      : "";
+  return `<div class="readDate">
+   <label for="${id}">Date read</label>
+   <input id="${id}" type="date" aria-label="Date read for ${esc(l.title)}" aria-describedby="${id}-note" value="${esc(date)}" data-estimate="${estimate}">
+   <button class="clear" aria-label="Clear date for ${esc(l.title)}" data-use-date="">Clear date</button>
+   <small id="${id}-note" aria-live="polite">${estimate}</small>
+   ${l.checkout ? `<button class="link" aria-label="Use checkout date for ${esc(l.title)}" data-use-date="Checkout" data-value="${l.checkout}">Use checkout</button>` : ""}
+   ${l.returned ? `<button class="link" aria-label="Use return date for ${esc(l.title)}" data-use-date="Return" data-value="${l.returned}">Use return</button>` : ""}
+  </div>`;
+}
+function setReadDate(input: HTMLInputElement, value: string, estimate = "") {
+  input.value = value;
+  input.dataset.estimate = estimate;
+  get("#" + input.id + "-note").textContent = estimate;
+}
+function updateReadDate(event: Event) {
+  const target = event.target as HTMLElement;
+  if (busy) return;
+  if (event.type === "input") {
+    if (target.matches(".readDate input")) {
+      target.dataset.estimate = "";
+      get("#" + target.id + "-note").textContent = "";
+    }
+    return;
+  }
+  const button = target.closest<HTMLButtonElement>("button[data-use-date]");
+  if (!button) return;
+  const source = button.dataset.useDate;
+  if (source === "shared") {
+    const shared = get<HTMLInputElement>("#sharedDate");
+    if (!shared.reportValidity()) return;
+    for (const row of dialog.querySelectorAll<HTMLElement>(".batchBook")) {
+      if (row.querySelector("input:checked"))
+        setReadDate(row.querySelector(".readDate input")!, shared.value);
+    }
+    return;
+  }
+  const field = button.closest(".readDate")!.querySelector("input")!;
+  setReadDate(
+    field,
+    button.dataset.value || "",
+    source ? source + " estimate" : "",
+  );
+}
+function readDateValues(field: HTMLInputElement, finished: boolean) {
+  const date = finished ? day(field.value) : "";
+  return { date, approx: Boolean(date && field.dataset.estimate) };
+}
 function review(l: Loan, i: number) {
-  const { m, c, d, p, shelf, approved } = inspectLoan(state, l);
+  const { m, c, d, p, approved } = inspectLoan(state, l);
   popup(`<div class="bookHead">${coverArt(l, true)}<div><div class="format">${esc(l.format || "Unknown format")} · ${loanDate(l)}</div><h2>${esc(l.title)}</h2><p>${esc(l.author)}</p>
   <small class="${m.ambiguous ? "warn" : ""}">Goodreads · ${m.label}${snapshotStars(m.book)}</small>
   ${c.bucket === "Uncertain" ? `<p class="warn">${c.bucket} · ${esc(c.reason)}</p>` : ""}</div></div>
   ${demo ? "" : '<details class="artTools"><summary>Cover options' + (editions.has(l.work) ? " · Choices available" : "") + '</summary><div class="actions">' + btn("localCover:" + i, covers[l.work] ? "Replace cover" : "Add local cover", "link") + (covers[l.work] ? btn("removeCover:" + i, "Remove cover", "link") : googleButtons(l, i)) + "</div></details>"}
-  ${m.book ? `<p>${esc(m.book.Title)} · ${esc(m.book["Exclusive Shelf"])} · ${esc(m.book.Bookshelves || "")}<br>Read count ${esc(m.book["Read Count"] || "—")} · Date ${esc(m.book["Date Read"] || "—")}</p>${approved ? "<p>Check the existing read status and " + (shelf ? "add only " + shelf : "confirm the completion year") + " manually. Preserve reviews and previous reads.</p>" : ""}${btn("book:" + i, "Open existing book")}` : ""}
- ${p ? `<p>Local rating: ${rating(p.rating) || "Unrated"}</p>${p.ratingMismatch ? "<p role=alert>Requested rating missing or different in snapshot.</p>" : ""}<p>${p.stage} · ${p.date || "No date"} · ${p.shelf || "No year"}</p>${p.stage !== "Verified" ? btn("submit:" + i, "Mark submitted") + btn("failed:" + i, "Mark failed") + (["Failed", "Exported"].includes(p.stage) ? btn("revoke:" + i, "Reopen decision") : "") : ""}` : ratingPicker(l) + "<small>Saved with your decision. Existing books require manual updates.</small>" + dates.replace('id="date"', 'id="date" value="' + (d?.date || "") + '"').replace('id="approx"', 'id="approx" ' + (!l.returned ? "disabled" : d?.approx ? "checked" : "")) + '<div class="actions decisions">' + choices.map((ch, n) => btn("choose:" + i + ":" + n, ch, n === 0 ? "primary" : "")).join("") + "</div>" + (d ? btn("undo:" + i, "Undo decision") : "") + (m.book && approved ? btn("manual:" + i, "Record manual submission") : "")}
+  ${m.book ? `<p>${esc(m.book.Title)} · ${esc(m.book["Exclusive Shelf"])} · ${esc(m.book.Bookshelves || "")}<br>Read count ${esc(m.book["Read Count"] || "—")} · Date ${esc(m.book["Date Read"] || "—")}</p>${approved ? "<p>Check the read date and yearly shelf manually. Preserve reviews and previous reads.</p>" : ""}${btn("book:" + i, "Open existing book")}` : ""}
+ ${p ? `<p>Local rating: ${rating(p.rating) || "Unrated"}</p>${p.ratingMismatch ? "<p role=alert>Requested rating missing or different in snapshot.</p>" : ""}<p>${p.stage} · ${p.date || "No date"} · ${p.shelf || "No year"}</p>${p.stage !== "Verified" ? btn("submit:" + i, "Mark submitted") + btn("failed:" + i, "Mark failed") + (["Failed", "Exported"].includes(p.stage) ? btn("revoke:" + i, "Reopen decision") : "") : ""}` : ratingPicker(l) + "<small>Saved with your decision. Existing books require manual updates.</small>" + readDateField(l) + '<div class="actions decisions">' + choices.map((ch, n) => btn("choose:" + i + ":" + n, ch, n === 0 ? "primary" : "")).join("") + "</div>" + (d ? btn("undo:" + i, "Undo decision") : "") + (m.book && approved ? btn("manual:" + i, "Record manual submission") : "")}
  <details class="rules"><summary>Book details &amp; classification rule</summary><p>${esc(l.audience || "Unknown audience")} · ISBN ${l.isbn || "—"}<br>${c.bucket} · ${esc(c.reason)} · ${c.confidence} confidence</p><div class="actions"><select aria-label="Rule field" id="field">${[
    "title",
    "author",
@@ -672,7 +732,7 @@ async function act(action: string) {
         index: i,
         stars: val("stars" + i),
         date: val("date"),
-        approx: checked("approx"),
+        estimate: get("#date").dataset.estimate || "",
       };
     }
     if (cmd.startsWith("google")) {
@@ -835,16 +895,13 @@ async function act(action: string) {
           return;
         }
         popup(
-          '<h2>Confirm finished books</h2><p>Only checked books and their ratings will be saved.</p><strong class="selectedCount" aria-live="polite">0 selected</strong>' +
+          '<h2>Confirm finished books</h2><p>Only checked books will be finished. Edit or clear each suggested date as needed.</p><details><summary>Use one date for checked books</summary><label>Date read <input type="date" id="sharedDate" required></label><button data-use-date="shared">Apply to checked books</button></details><strong class="selectedCount" aria-live="polite">0 selected</strong>' +
             selection
               .map(
                 (l, j) =>
-                  `<div class="batchBook"><label><input type="checkbox" id="pick${j}"><span>${esc(l.title)}<small>${esc(l.author)} · ${loanDate(l)} · ${esc(match(state, l).book?.["Exclusive Shelf"] || "No match")}${snapshotStars(match(state, l).book)}</small></span></label>${ratingPicker(l)}</div>`,
+                  `<div class="batchBook"><label><input type="checkbox" id="pick${j}"><span>${esc(l.title)}<small>${esc(l.author)} · ${loanDate(l)} · ${esc(match(state, l).book?.["Exclusive Shelf"] || "No match")}${snapshotStars(match(state, l).book)}</small></span></label>${ratingPicker(l)}${readDateField(l, "date" + state.loans.indexOf(l))}</div>`,
               )
               .join("") +
-            (selection.some((x) => x.returned)
-              ? dates
-              : dates.replace('id="approx"', 'id="approx" disabled')) +
             '<button class="primary" data-action="approve" disabled>Finish selected</button>',
         );
         return;
@@ -857,19 +914,23 @@ async function act(action: string) {
             : selection.filter((_, j) => checked("pick" + j));
         if (!selected.length) return;
         const choice = cmd === "choose" ? choices[+n] : "Finished";
-        for (const row of selected) {
-          const approx =
-            choice === "Finished" && checked("approx") && !!row.returned;
+        const edits = selected.map((row) => {
+          const index = state.loans.indexOf(row);
+          const field = get<HTMLInputElement>(
+            cmd === "choose" ? "#date" : "#date" + index,
+          );
+          return { row, index, field };
+        });
+        if (
+          choice === "Finished" &&
+          edits.some(({ field }) => !field.reportValidity())
+        )
+          return;
+        for (const { row, index, field } of edits) {
           state.decisions[row.key] = {
             choice,
-            rating: rating(val("stars" + state.loans.indexOf(row))),
-            approx,
-            date:
-              choice === "Finished"
-                ? approx
-                  ? row.returned
-                  : day(val("date"))
-                : "",
+            rating: rating(val("stars" + index)),
+            ...readDateValues(field, choice === "Finished"),
           };
         }
         message = "Saved locally · Undo from History";
@@ -902,7 +963,7 @@ async function act(action: string) {
         state.rules.splice(i, 1);
         break;
       case "preview": {
-        const { rows } = plan(state);
+        const { rows, pubs } = plan(state);
         if (!rows.length) {
           notice(
             "No new approved books. Check the snapshot and matching status.",
@@ -913,14 +974,17 @@ async function act(action: string) {
           "<h2>Export manifest</h2><p>One entry per work. No written reviews. Nothing will be submitted.</p>" +
             rows
               .map(
-                (r) =>
+                (r, index) =>
                   "<p>" +
                   esc(
                     [
                       r.Title,
                       r.Author,
                       r.ISBN13 || "No ISBN",
-                      r["Date Read"] || "No date",
+                      (r["Date Read"] || "No date") +
+                        (state.decisions[pubs[index].key].approx
+                          ? " (estimate)"
+                          : ""),
                       r.Bookshelves,
                       "My Rating: " + (r["My Rating"] || "Unrated"),
                     ].join(" · "),
@@ -949,8 +1013,13 @@ async function act(action: string) {
         state.pubs = state.pubs.filter((p) => p.key !== l.key);
         delete state.decisions[l.key];
         break;
-      case "manual":
-        state.decisions[l.key].rating = rating(val("stars" + i));
+      case "manual": {
+        const field = get<HTMLInputElement>("#date");
+        if (!field.reportValidity()) return;
+        const decision = state.decisions[l.key];
+        if (decision?.choice !== "Finished") return;
+        Object.assign(decision, readDateValues(field, true));
+        decision.rating = rating(val("stars" + i));
         state.pubs.push({
           key: l.key,
           work: l.work,
@@ -958,10 +1027,11 @@ async function act(action: string) {
           rating: rating(state.decisions[l.key].rating),
           batch: new Date().toISOString(),
           shelf: inspectLoan(state, l).shelf,
-          date: "",
+          date: decision.date,
           isbn: l.isbn,
         });
         break;
+      }
       case "submit":
       case "failed":
         state.pubs.find((p) => p.key === l.key)!.stage =
@@ -1174,6 +1244,8 @@ async function boot() {
   });
   startup = (await bridge("startup")) === "on";
   render();
+  dialog.addEventListener("click", updateReadDate);
+  dialog.addEventListener("input", updateReadDate);
   dialog.addEventListener("click", ratingEvent);
   dialog.addEventListener("keydown", ratingEvent);
   dialog.addEventListener("change", () => {

@@ -301,7 +301,7 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await click("page:1");
     await click("review:0");
     assert.equal(await page.inputValue("#stars0"), "5");
-    await page.locator(".clear").click();
+    await page.locator(".rating .clear").click();
     await click("choose:0:5");
     await click("review:0");
     assert.equal(await page.inputValue("#stars0"), "");
@@ -325,14 +325,19 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await page.check("#pick0");
     await page.check("#pick1");
     assert.equal(await page.innerText(".selectedCount"), "2 selected");
-    await page.check("#approx");
+    assert.equal(await page.inputValue("#date0"), "");
+    await page.locator('[data-use-date="Return"]').first().click();
+    assert.equal(await page.inputValue("#date0"), "2026-10-19");
     await click("approve");
     await page.reload();
     await click("page:4");
     await click("review:1");
     assert.match(await text(), /Goodreads My Rating: 2/);
     await star(1, 5).click();
+    await page.fill("#date", "2027-01-04");
     await click("manual:1");
+    assert.equal(JSON.parse(saved).pubs[0].shelf, "read-in-2027");
+    assert.equal(JSON.parse(saved).pubs[0].date, "2027-01-04");
     assert.equal(JSON.parse(saved).pubs[0].rating, "5");
     await click("goodreads");
     assert.match(await text(), /Check rating/);
@@ -443,6 +448,106 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
       ),
     );
     await shot("long-title");
+    await click("close");
+    await click("goodreads");
+    const checkouts = [
+      "First Snow",
+      "Over the Bridge",
+      "High Tide",
+      "Evening Song",
+      "Open Window",
+    ].map((title, i) => ({
+      title,
+      author: "Lea Finch",
+      audience: "Adult",
+      format: "Book",
+      checkout: "2026-12-" + (27 + i),
+      ...(i === 1 ? { returned: "2027-01-10" } : {}),
+    }));
+    file = JSON.stringify(checkouts);
+    await click("library");
+    await click("page:1");
+    await click("review:1");
+    assert.equal(await page.inputValue("#date"), "2026-12-27");
+    assert.equal(await page.innerText("#date-note"), "Checkout estimate");
+    await star(1, 4).click();
+    await click("localCover:1");
+    assert.equal(await page.innerText("#date-note"), "Checkout estimate");
+    await shot("checkout-single");
+    await click("choose:1:0");
+    const decision = (index) => {
+      const s = JSON.parse(saved);
+      return s.decisions[s.loans[index].key];
+    };
+    assert.deepEqual(decision(1), {
+      choice: "Finished",
+      rating: "4",
+      approx: true,
+      date: "2026-12-27",
+    });
+    await click("batch");
+    assert.equal(await page.inputValue("#date2"), "2026-12-28");
+    assert.equal(await page.inputValue("#date3"), "2026-12-29");
+    await page.check("#pick0");
+    await page.locator("dialog summary").click();
+    await page.fill("#sharedDate", "2027-01-01");
+    await page.locator('[data-use-date="shared"]').click();
+    assert.equal(await page.inputValue("#date2"), "2027-01-01");
+    assert.equal(await page.inputValue("#date3"), "2026-12-29");
+    await page.locator("dialog summary").click();
+    await page.fill("#date2", "2027-01-02");
+    await page.check("#pick1");
+    await page
+      .locator(".batchBook")
+      .nth(1)
+      .locator('[data-use-date=""]')
+      .click();
+    await page.check("#pick2");
+    await shot("checkout-batch");
+    await click("approve");
+    assert.equal(decision(2).date, "2027-01-02");
+    assert.equal(decision(2).approx, false);
+    assert.equal(decision(3).date, "");
+    assert.equal(decision(3).approx, false);
+    assert.equal(decision(4).date, "2026-12-30");
+    assert.equal(decision(4).approx, true);
+    assert.equal(decision(5), undefined);
+    await click("review:5");
+    await click("choose:5:5");
+    assert.equal(decision(5).date, "");
+    await click("sync");
+    await page.reload();
+    await click("page:4");
+    for (const [i, date] of [
+      [1, "2026-12-27"],
+      [2, "2027-01-02"],
+      [3, ""],
+    ]) {
+      await click("review:" + i);
+      assert.equal(await page.inputValue("#date"), date);
+      await click("close");
+    }
+    await click("preview");
+    assert.match(
+      await page.locator("dialog").innerText(),
+      /2027\/01\/02 · read, read-in-2027/,
+    );
+    assert.match(
+      await page.locator("dialog").innerText(),
+      /2026\/12\/27 \(estimate\)/,
+    );
+    await click("export");
+    const rows = require("papaparse").parse(out, {
+      header: true,
+      skipEmptyLines: true,
+    }).data;
+    const entry = (title) => rows.find((row) => row.Title === title);
+    assert.equal(entry("First Snow")["Date Read"], "2026/12/27");
+    assert.equal(entry("Over the Bridge").Bookshelves, "read, read-in-2027");
+    assert.equal(entry("High Tide")["Date Read"], "");
+    assert.equal(entry("High Tide").Bookshelves, "read");
+    assert.equal(entry("Evening Song")["Date Read"], "2026/12/30");
+    assert.equal(entry("Open Window"), undefined);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

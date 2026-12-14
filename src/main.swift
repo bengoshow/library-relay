@@ -217,8 +217,11 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     }
     NSApp.mainMenu = menu
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    item.button?.image = NSImage(
+    let mark = NSImage(named: "RelayMenuTemplate") ?? NSImage(
       systemSymbolName: "books.vertical", accessibilityDescription: "Library Relay")
+    mark?.isTemplate = true
+    mark?.accessibilityDescription = "Library Relay"
+    item.button?.image = mark
     item.menu = NSMenu()
     item.menu!.addItem(withTitle: "Open Library Relay", action: #selector(show), keyEquivalent: "")
       .target = self

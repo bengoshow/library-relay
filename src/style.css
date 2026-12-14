@@ -922,3 +922,38 @@ dialog h2:focus {
     width: 100%;
   }
 }
+
+.readDate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 14px 0 8px;
+}
+.readDate label,
+.batchBook .readDate label {
+  margin: 0;
+  font:
+    600 14px -apple-system,
+    sans-serif;
+}
+.readDate input {
+  padding: 6px 8px;
+  font-size: 14px;
+}
+.readDate small {
+  flex-basis: 100%;
+  margin: 0;
+}
+.readDate button {
+  padding: 4px 0;
+  font-size: 13px;
+}
+.batchBook .readDate {
+  margin: 8px 0 0 32px;
+}
+@media (max-width: 660px) {
+  .batchBook .readDate {
+    margin-left: 0;
+  }
+}
