@@ -28,6 +28,7 @@ type Rule = {
   bucket: string;
 };
 type Publication = {
+  source?: "csv" | "manual";
   ratingMismatch?: boolean;
   rating?: string;
   key: string;
@@ -399,6 +400,17 @@ function csv(rows: Row[]) {
   if (!rows.length) throw Error("empty");
   return Papa.unparse(rows, { escapeFormulae: true, newline: "\r\n" });
 }
+function exportRow(l: Loan, p: Publication): Row {
+  return {
+    Title: l.title.replace(/(?:\s*:\s*|\s+)a novel$/i, "").trim() || l.title,
+    Author: l.author,
+    ISBN: p.isbn,
+    "My Rating": rating(p.rating),
+    "Date Read": p.date.replaceAll("-", "/"),
+    Bookshelves: ["read", p.shelf].filter(Boolean).join(", "),
+    "Exclusive Shelf": "read",
+  };
+}
 function plan(s: State) {
   const pubs: Publication[] = [],
     rows: Row[] = [];
@@ -439,7 +451,8 @@ function plan(s: State) {
       for (const item of ready) conflicts.add(item);
       continue;
     }
-    pubs.push({
+    const publication: Publication = {
+      source: "csv",
       key: l.key,
       work: l.work,
       stage: "Exported",
@@ -448,16 +461,9 @@ function plan(s: State) {
       date: d.date,
       batch,
       isbn: l.isbn,
-    });
-    rows.push({
-      Title: l.title.replace(/(?:\s*:\s*|\s+)a novel$/i, "").trim() || l.title,
-      Author: l.author,
-      ISBN: l.isbn,
-      "My Rating": stars,
-      "Date Read": d.date.replaceAll("-", "/"),
-      Bookshelves: ["read", shelf].filter(Boolean).join(", "),
-      "Exclusive Shelf": "read",
-    });
+    };
+    pubs.push(publication);
+    rows.push(exportRow(l, publication));
   }
   return { pubs, rows, conflicts, manual };
 }

@@ -361,7 +361,7 @@ function previewCovers() {
       " covers</h2><p>The selected service receives the listed book details and your IP address. Open Library covers are saved locally. Google covers expire by app quit.</p>" +
       (googleEnabled
         ? '<label>Cover source <select id="coverSource"><option value="google">Google Books</option><option value="open">Open Library</option></select></label>'
-        : '<p>Search Open Library by ISBN or title and author.</p>' +
+        : "<p>Search Open Library by ISBN or title and author.</p>" +
           (pendingCovers.some(googleQuery)
             ? '<label><input type="checkbox" id="googleFallback"> Also try Google Books by ISBN when Open Library finds no cover.</label>'
             : "")) +
@@ -390,7 +390,8 @@ async function fetchCovers() {
     JSON.stringify(candidates()) !== JSON.stringify(pendingCovers)
   )
     return;
-  const googleFirst = get<HTMLSelectElement>("#coverSource")?.value === "google";
+  const googleFirst =
+    get<HTMLSelectElement>("#coverSource")?.value === "google";
   const fallback = get<HTMLInputElement>("#googleFallback")?.checked;
   let temporary = 0,
     choices = 0;
@@ -416,7 +417,9 @@ async function fetchCovers() {
       " · " +
       saved +
       " saved";
-    const data = googleFirst ? "" : await bridge("lookupCover", JSON.stringify(q));
+    const data = googleFirst
+      ? ""
+      : await bridge("lookupCover", JSON.stringify(q));
     if (data === "limited") {
       reason = "Open Library limited requests. Try later.";
       break;
@@ -600,7 +603,7 @@ function render() {
        : `
  ${
    page === 4
-     ? `<div class="panel"><h3>Goodreads handoff</h3>${batch.conflicts.size ? "<p role=alert>Conflicting ratings omitted. Use Details to set the same rating on duplicate finishes or undo one.</p>" : ""}<p>Export new books only. For existing books, check the shelf and reread details manually. Import a fresh snapshot to verify changes.</p><div class="actions">${btn("preview", "Export approved (" + batch.rows.length + ")", "primary")}${btn("gr", "Open import page")}</div>
+     ? `<div class="panel"><h3>Goodreads handoff</h3>${batch.conflicts.size ? "<p role=alert>Conflicting ratings omitted. Use Details to set the same rating on duplicate finishes or undo one.</p>" : ""}<p>Export approved books or save another copy of a previous export. For existing books, check the shelf and reread details manually. Import a fresh snapshot to verify changes.</p><div class="actions">${btn("preview", "Export approved (" + batch.rows.length + ")", "primary")}${state.pubs.some((p) => p.source !== "manual") ? btn("repeatPreview", "Re-export titles…") : ""}${btn("gr", "Open import page")}</div>
  <details><summary>Yearly shelf</summary><label>Yearly shelf URL verified by you <input type="url" id="link" placeholder="Paste your Goodreads shelf URL" value="${esc(state.link)}"></label>${btn("link", "Save verified link")}${state.link ? btn("shelf", "Open Goodreads shelf") + btn("copy", "Copy link") : ""}</details></div>`
      : ""
  }
@@ -966,6 +969,53 @@ async function act(action: string) {
       case "remove":
         state.rules.splice(i, 1);
         break;
+      case "repeatPreview": {
+        const loans = new Map(state.loans.map((loan) => [loan.key, loan]));
+        const options = state.pubs
+          .map((p, index) => {
+            const loan = loans.get(p.key);
+            if (!loan || p.source === "manual") return "";
+            return `<label><input type="checkbox" name="repeatTitle" value="${index}"> ${esc(loan.title)} · ${esc(loan.author)} · ${esc(p.stage)}</label>`;
+          })
+          .join("");
+        popup(
+          "<h2>Re-export titles</h2><p>Select titles for a new Goodreads CSV. Each row uses the rating and read date from its original handoff.</p>" +
+            btn("repeatAll", "Select all") +
+            options +
+            btn("repeatSave", "Save selected titles", "primary"),
+        );
+        return;
+      }
+      case "repeatAll":
+        dialog
+          .querySelectorAll<HTMLInputElement>('[name="repeatTitle"]')
+          .forEach((box) => {
+            box.checked = true;
+          });
+        return;
+      case "repeatSave": {
+        const rows: Row[] = [];
+        for (const box of dialog.querySelectorAll<HTMLInputElement>(
+          '[name="repeatTitle"]:checked',
+        )) {
+          const p = state.pubs[Number(box.value)];
+          const loan = state.loans.find((item) => item.key === p.key);
+          if (loan && p.source !== "manual") rows.push(exportRow(loan, p));
+        }
+        if (!rows.length) {
+          notice("Select at least one title.");
+          return;
+        }
+        if (await bridge("csv", csv(rows))) {
+          dialog.close();
+          notice(
+            "Saved a new CSV with " +
+              rows.length +
+              (rows.length === 1 ? " title." : " titles."),
+          );
+        }
+        return;
+      }
       case "preview": {
         const { rows, pubs } = plan(state);
         if (!rows.length) {
@@ -1025,6 +1075,7 @@ async function act(action: string) {
         Object.assign(decision, readDateValues(field, true));
         decision.rating = rating(val("stars" + i));
         state.pubs.push({
+          source: "manual",
           key: l.key,
           work: l.work,
           stage: "Submitted",
@@ -1108,24 +1159,32 @@ async function act(action: string) {
       }
       case "link": {
         const url = val("link").trim();
-        if (
-          url &&
-          !/^https:\/\/www\.goodreads\.com\/review\/list\/\d+[\w-]*\?([\w%+=-]+&)*shelf=read-in-\d{4}(&[\w%+=-]+)*$/.test(
-            url,
-          )
-        ) {
-          notice("Use a Goodreads list URL with shelf=read-in-YYYY");
-          return;
-        }
         if (url) {
-          const link = new URL(url),
-            shelves = link.searchParams.getAll("shelf");
-          if (shelves.length !== 1 || !/^read-in-\d{4}$/.test(shelves[0])) {
-            notice("Use one yearly shelf only");
+          let link: URL;
+          try {
+            link = new URL(url);
+          } catch {
+            notice("Paste the yearly shelf URL from Goodreads.");
+            return;
+          }
+          const filters = [...link.searchParams].filter(
+            ([key]) => key === "tag" || key === "shelf",
+          );
+          if (
+            link.origin !== "https://www.goodreads.com" ||
+            link.username ||
+            link.password ||
+            !/^\/review\/list\/\d+[\w-]*\/?$/.test(link.pathname) ||
+            filters.length !== 1 ||
+            !/^read-in-\d{4}$/.test(filters[0][1])
+          ) {
+            notice(
+              "Use a Goodreads list URL with one yearly shelf, such as tag=read-in-2026 or shelf=read-in-2026.",
+            );
             return;
           }
           state.link =
-            link.origin + link.pathname.split("-")[0] + "?shelf=" + shelves[0];
+            link.origin + link.pathname + "?" + new URLSearchParams(filters);
         } else state.link = "";
         break;
       }

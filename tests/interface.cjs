@@ -330,6 +330,23 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await click("approve");
     await page.reload();
     await click("page:4");
+    const shelfLink =
+      "https://www.goodreads.com/review/list/123-reader?tag=read-in-2026";
+    await page.locator("summary").filter({ hasText: "Yearly shelf" }).click();
+    await page.fill("#link", shelfLink.replace("?", "?ref=nav_mybooks&"));
+    await click("link");
+    assert.equal(JSON.parse(saved).link, shelfLink);
+    await page.reload();
+    await click("page:4");
+    await page.locator("summary").filter({ hasText: "Yearly shelf" }).click();
+    assert.equal(await page.inputValue("#link"), shelfLink);
+    await page.fill("#link", shelfLink + "&shelf=read-in-2025");
+    await click("link");
+    assert.equal(JSON.parse(saved).link, shelfLink);
+    await page.fill("#link", shelfLink.replace("?tag=", "?shelf="));
+    await click("link");
+    assert.equal(JSON.parse(saved).link, shelfLink.replace("?tag=", "?shelf="));
+
     await click("review:1");
     assert.match(await text(), /Goodreads My Rating: 2/);
     await star(1, 5).click();
@@ -346,6 +363,16 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     assert.match(out, /Orchard/);
     assert.match(out, /read-in-2026/);
     assert.doesNotMatch(out, /Quiet Rivers/);
+    const originalCsv = out,
+      originalState = saved;
+    await click("repeatPreview");
+    assert.equal(await page.locator('[name="repeatTitle"]').count(), 1);
+    await click("repeatSave");
+    await click("repeatAll");
+    out = "";
+    await click("repeatSave");
+    assert.equal(out, originalCsv);
+    assert.equal(saved, originalState);
     await click("review:0");
     await click("revoke:0");
     await click("reopen:0");
