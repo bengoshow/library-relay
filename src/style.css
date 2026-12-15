@@ -957,3 +957,81 @@ dialog h2:focus {
     margin-left: 0;
   }
 }
+
+.reportShelf {
+  display: flex;
+  align-items: end;
+  gap: clamp(4px, 2vw, 24px);
+  padding: 8px 12px 0;
+  border-bottom: 8px solid #ad7551;
+  border-radius: 0 0 4px 4px;
+  box-shadow: 0 3px #805139, 0 8px 9px -7px #755944;
+}
+.shelfResident { width: clamp(78px, 16%, 160px); height: auto; }
+.reportTotals {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  align-items: end;
+}
+.reportTotals > div {
+  position: relative;
+  padding: 16px 12px 12px 18px;
+  border-radius: 5px 9px 2px 2px;
+  color: #fff6db;
+  background: linear-gradient(90deg, #0003 0 4px, transparent 5px 7px, #fff3 8px, transparent 9px), var(--cloth);
+  border-bottom: 5px double #ffffff69;
+  --cloth: #205447;
+}
+.reportTotals > div::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  top: 0;
+  width: 10px;
+  height: 18px;
+  background: #f3cc7b;
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 73%,0 100%);
+}
+.reportTotals > div:nth-child(2) { --cloth: #914a36; padding-top: 8px; }
+.reportTotals > div:nth-child(3) { --cloth: #405564; padding-top: 21px; }
+.reportTotals strong { display: block; font: bold 2.4rem var(--serif); }
+.shelfCaption { font-size: .88rem; color: var(--muted); }
+.reportGrid { display: grid; gap: 16px; margin: 1rem 0; }
+.reportGrid .panel {
+  border-top: 5px double #bcae89;
+  background: repeating-linear-gradient(transparent 0 23px, #8371490b 23px 24px), #fffdf5;
+  box-shadow: 2px 3px 0 #eae4d3;
+}
+.reportGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  align-items: start;
+}
+.reportBars {
+  list-style: none;
+  padding: 0;
+}
+.reportBars li {
+  display: grid;
+  grid-template-columns: 4em 1fr 3em;
+  align-items: center;
+  gap: 8px;
+}
+.reportBars b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.reportBars meter {
+  width: 100%;
+  height: 18px;
+}
+.reportBars meter::-webkit-meter-optimum-value {
+  background: var(--pine);
+}
+@media (max-width: 550px) {
+  .reportShelf { position: relative; padding: 22px 0 0; }
+  .shelfResident { position: absolute; top: -34px; right: 8px; width: 76px; pointer-events: none; }
+  .reportTotals { gap: 3px; }
+  .reportTotals > div { padding-left: 12px; padding-right: 6px; font-size: .85rem; }
+}

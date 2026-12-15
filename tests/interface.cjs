@@ -574,6 +574,21 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     assert.equal(entry("High Tide").Bookshelves, "read");
     assert.equal(entry("Evening Song")["Date Read"], "2026/12/30");
     assert.equal(entry("Open Window"), undefined);
+    await click("page:6");
+    assert.match(await text(), /2027 · 1 finished/);
+    assert.match(await text(), /1 without a read date/);
+    assert.match(await text(), /How you rated your reads/);
+    await page.setViewportSize({ width: 1150, height: 780 });
+    await shot("reports-desktop");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator("summary").last().press("Enter");
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+    );
+    await shot("reports-narrow");
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

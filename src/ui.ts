@@ -31,6 +31,7 @@ const sections = [
   "History",
   "Exports",
   "Settings",
+  "Reports",
 ];
 const paths = [
   "M3 4h7v7H3z M14 4h7v7h-7z M3 15h7v6H3z M14 15h7v6h-7z",
@@ -39,6 +40,7 @@ const paths = [
   "M3 12a9 9 0 1 0 2-6L3 8 M3 3v5h5 M12 6v6l4 2",
   "M12 16V2 M7 7l5-5 5 5 M4 12v9h16v-9",
   "M3 6h18 M3 12h18 M3 18h18 M7 3v6 M16 9v6 M9 15v6",
+  "M3 3v18h18 M7 17v-5 M12 17V8 M17 17V4",
 ];
 const icon = (d: string) =>
   '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="' +
@@ -554,6 +556,63 @@ function card(l: Loan, batch: ReturnType<typeof plan>) {
   ${p ? "<small>" + esc(p.batch) + " · " + (p.isbn || "No ISBN") + "</small>" : ""}</div>
   <div class="bookActions">${tag === "Eligible" ? "" : `<span class="tag ${warning ? "warn" : ""}">${tag}</span>`}<button class="openBook" data-action="review:${i}" aria-label="${d ? "Details for" : "Review"} ${esc(l.title)}">${d ? "Details" : "Review"}</button></div></article>`;
 }
+function readingReport(s: State) {
+  const decisions = s.loans
+    .map((loan) => s.decisions[loan.key])
+    .filter(Boolean);
+  const finished = decisions.filter((d) => d.choice === "Finished");
+  const dnf = decisions.filter((d) => d.choice === "Did not finish").length;
+  const reading = decisions.filter(
+    (d) => d.choice === "Currently reading",
+  ).length;
+  const years = new Map<string, number[]>();
+  const ratings = [0, 0, 0, 0, 0];
+  let undated = 0,
+    estimated = 0;
+  for (const d of finished) {
+    const stars = Number(rating(d.rating));
+    if (stars) ratings[stars - 1]++;
+    if (!d.date) {
+      undated++;
+      continue;
+    }
+    if (d.approx) estimated++;
+    const year = d.date.slice(0, 4);
+    const months = years.get(year) || Array<number>(12).fill(0);
+    months[Number(d.date.slice(5, 7)) - 1]++;
+    years.set(year, months);
+  }
+  function bars(labels: string[], counts: number[]) {
+    const max = Math.max(1, ...counts);
+    return (
+      '<ul class="reportBars">' +
+      labels
+        .map(
+          (label, i) =>
+            `<li><span>${label}</span><meter aria-hidden="true" min="0" max="${max}" value="${counts[i]}"></meter><b>${counts[i]}</b></li>`,
+        )
+        .join("") +
+      "</ul>"
+    );
+  }
+  const timeline = [...years.keys()]
+    .sort()
+    .reverse()
+    .map((year, i) => {
+      const months = years.get(year)!;
+      return `<details ${i === 0 ? "open" : ""}><summary>${esc(year)} · ${months.reduce((a, b) => a + b, 0)} finished</summary>${bars("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "), months)}</details>`;
+    })
+    .join("");
+  return `<div class="reportShelf"><div class="reportTotals">${[
+    [finished.length, "Finished"],
+    [dnf, "Did not finish"],
+    [reading, "Currently reading"],
+  ]
+    .map(([n, label]) => `<div><strong>${n}</strong>${label}</div>`)
+    .join("")}</div><img class="shelfResident" src="nap.svg" alt=""></div><p class="shelfCaption">Each reviewed loan counts once, including rereads.</p>
+    <div class="reportGrid"><section class="panel"><h2>Finishes by month</h2>${timeline || "<p>No dated finishes yet.</p>"}<small>${undated} without a read date · ${estimated} with an estimated read date</small></section>
+    <section class="panel"><h2>How you rated your reads</h2>${bars(["1 star", "2 stars", "3 stars", "4 stars", "5 stars"], ratings)}<small>${finished.length - ratings.reduce((a, b) => a + b, 0)} finished without a rating</small></section></div>`;
+}
 function settings() {
   return `<section class="panel"><h3>Local checks</h3><details><summary>How folder checks work</summary><p>Save Borrowing History or IndyPL PDFs together in a dedicated local folder. Choose it after saving the first PDF. When enabled, checks run about 30 seconds after a change. They pause during editing, dialogs and demo mode. Prints without audience information need review or a rule.</p></details>
  ${!demo ? btn("folder", state.folder ? "Change watched folder" : "Watch PDF folder") : ""}
@@ -598,9 +657,11 @@ function render() {
    .slice(0, 3)
    .map((g) => card(g.l, batch))
    .join("")}<h2>Sources</h2>${summary}`
-     : page === 5
-       ? settings()
-       : `
+     : page === 6
+       ? readingReport(state)
+       : page === 5
+         ? settings()
+         : `
  ${
    page === 4
      ? `<div class="panel"><h3>Goodreads handoff</h3>${batch.conflicts.size ? "<p role=alert>Conflicting ratings omitted. Use Details to set the same rating on duplicate finishes or undo one.</p>" : ""}<p>Export approved books or save another copy of a previous export. For existing books, check the shelf and reread details manually. Import a fresh snapshot to verify changes.</p><div class="actions">${btn("preview", "Export approved (" + batch.rows.length + ")", "primary")}${state.pubs.some((p) => p.source !== "manual") ? btn("repeatPreview", "Re-export titles…") : ""}${btn("gr", "Open import page")}</div>
