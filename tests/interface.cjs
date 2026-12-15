@@ -236,6 +236,8 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     );
     await click("close");
     await click("covers");
+    assert.equal(await page.inputValue("#coverSource"), "google");
+    await page.selectOption("#coverSource", "open");
     await click("fetchCovers");
     assert.equal(requests.length, 4);
     assert.equal(saved, beforeCovers);
@@ -247,10 +249,8 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await click("close");
     assert.equal(searches.length, 3);
     await click("covers");
-    assert.equal(await page.isChecked("#googleFallback"), false);
-    await page.check("#googleFallback");
     await click("fetchCovers");
-    assert.deepEqual(requests.splice(4), ["Glass Moons"]);
+    assert.deepEqual(requests.splice(4), []);
     assert.deepEqual(
       searches.slice(1),
       Array(3).fill({ title: "Glass Moons", author: "Sal Alton" }),
@@ -263,9 +263,8 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await click("close");
     mode = "exact";
     await click("covers");
-    await page.check("#googleFallback");
     await click("fetchCovers");
-    assert.deepEqual(requests.splice(4), ["Glass Moons"]);
+    assert.deepEqual(requests.splice(4), []);
     assert.equal(await page.locator("article button.googleArt").count(), 1);
     assert.equal(saved, beforeCovers);
     await page.reload();

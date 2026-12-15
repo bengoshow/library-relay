@@ -358,10 +358,13 @@ function previewCovers() {
   popup(
     "<h2>Find " +
       pendingCovers.length +
-      " covers</h2><p>Send only the listed public book details to Open Library. Your IP address will be visible to the service. Covers are saved on this Mac. Editions may differ.</p>" +
-      (pendingCovers.some(googleQuery)
-        ? '<label><input type="checkbox" id="googleFallback"> If Open Library finds no cover, also send the ISBN or, with a session key, the listed title and author to Google Books. Google sees your IP address. Google covers expire by app quit.</label>'
-        : "<p>Enter a session key in Settings to also search Google Books by title and author.</p>") +
+      " covers</h2><p>The selected service receives the listed book details and your IP address. Open Library covers are saved locally. Google covers expire by app quit.</p>" +
+      (googleEnabled
+        ? '<label>Cover source <select id="coverSource"><option value="google">Google Books</option><option value="open">Open Library</option></select></label>'
+        : '<p>Search Open Library by ISBN or title and author.</p>' +
+          (pendingCovers.some(googleQuery)
+            ? '<label><input type="checkbox" id="googleFallback"> Also try Google Books by ISBN when Open Library finds no cover.</label>'
+            : "")) +
       btn("fetchCovers", "Find covers now", "primary") +
       "<ol>" +
       pendingCovers
@@ -387,6 +390,7 @@ async function fetchCovers() {
     JSON.stringify(candidates()) !== JSON.stringify(pendingCovers)
   )
     return;
+  const googleFirst = get<HTMLSelectElement>("#coverSource")?.value === "google";
   const fallback = get<HTMLInputElement>("#googleFallback")?.checked;
   let temporary = 0,
     choices = 0;
@@ -412,7 +416,7 @@ async function fetchCovers() {
       " · " +
       saved +
       " saved";
-    const data = await bridge("lookupCover", JSON.stringify(q));
+    const data = googleFirst ? "" : await bridge("lookupCover", JSON.stringify(q));
     if (data === "limited") {
       reason = "Open Library limited requests. Try later.";
       break;
@@ -430,7 +434,7 @@ async function fetchCovers() {
       editions.delete(q.work);
       covers[q.work] = data;
       saved++;
-    } else if (fallback && dialog.open) {
+    } else if ((googleFirst || fallback) && dialog.open) {
       const query = googleQuery(q);
       if (!query) continue;
       const items = await googleLookup(query);
@@ -980,7 +984,7 @@ async function act(action: string) {
                     [
                       r.Title,
                       r.Author,
-                      r.ISBN13 || "No ISBN",
+                      r.ISBN || "No ISBN",
                       (r["Date Read"] || "No date") +
                         (state.decisions[pubs[index].key].approx
                           ? " (estimate)"

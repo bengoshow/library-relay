@@ -285,3 +285,13 @@ test("linked editions cannot export again through a second ISBN", () => {
   snapshot(s, gr);
   assert.equal(plan(s).rows.length, 0);
 });
+test("Goodreads export uses the sample ISBN field and drops the generic novel subtitle", () => {
+  const s = fresh();
+  snapshot(s, gr.replace("0306406152", ""));
+  add(s, { ...book, title: "Signal Fields A Novel" });
+  approve(s);
+  const row = plan(s).rows[0];
+  assert.equal(row.Title, "Signal Fields");
+  assert.equal(row.ISBN, isbn(book.isbn));
+  assert.equal(s.loans[0].title, "Signal Fields A Novel");
+});

@@ -450,9 +450,9 @@ function plan(s: State) {
       isbn: l.isbn,
     });
     rows.push({
-      Title: l.title,
+      Title: l.title.replace(/(?:\s*:\s*|\s+)a novel$/i, "").trim() || l.title,
       Author: l.author,
-      ISBN13: l.isbn,
+      ISBN: l.isbn,
       "My Rating": stars,
       "Date Read": d.date.replaceAll("-", "/"),
       Bookshelves: ["read", shelf].filter(Boolean).join(", "),
