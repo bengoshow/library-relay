@@ -280,6 +280,43 @@ function ingest(s: State, text: string) {
   s.recent = [...recent];
   s.last = s.attempt = Date.now();
   s.failures = 0;
+  return pages.reduce(
+    (n: number, page: { items: Row[] }) => n + page.items.length,
+    0,
+  );
+}
+function previewHistory(current: State, data: string) {
+  const source = fresh();
+  source.start = "";
+  const rawRows = ingest(source, data);
+  const dates = source.loans
+    .map((l) => l.checkout || l.returned)
+    .filter(Boolean)
+    .sort();
+  const result = structuredClone(current);
+  result.start = "";
+  ingest(result, data);
+  const added = result.recent.length;
+  Object.assign(result, {
+    start: current.start,
+    last: current.last,
+    attempt: current.attempt,
+    failures: current.failures,
+    recent: current.recent,
+  });
+  const years = new Map<string, number>();
+  for (const l of source.loans) {
+    const year = (l.checkout || l.returned).slice(0, 4) || "Undated";
+    years.set(year, (years.get(year) || 0) + 1);
+  }
+  return {
+    result,
+    years,
+    repeated: rawRows - source.loans.length,
+    dates,
+    total: source.loans.length,
+    added,
+  };
 }
 const buckets = ["Eligible", "Children’s", "Non-book", "Uncertain"];
 function classify(s: State, l: Loan) {

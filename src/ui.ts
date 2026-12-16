@@ -556,6 +556,87 @@ function card(l: Loan, batch: ReturnType<typeof plan>) {
   ${p ? "<small>" + esc(p.batch) + " · " + (p.isbn || "No ISBN") + "</small>" : ""}</div>
   <div class="bookActions">${tag === "Eligible" ? "" : `<span class="tag ${warning ? "warn" : ""}">${tag}</span>`}<button class="openBook" data-action="review:${i}" aria-label="${d ? "Details for" : "Review"} ${esc(l.title)}">${d ? "Details" : "Review"}</button></div></article>`;
 }
+let comparisonYears: string[] = [];
+let fullYears = false;
+let historyPreview: ReturnType<typeof previewHistory> | undefined;
+function yearComparison(s: State, now = new Date()) {
+  const finishes = s.loans
+    .map((l) => s.decisions[l.key])
+    .filter((d) => d?.choice === "Finished");
+  const dates = s.loans
+    .map((l) => l.checkout)
+    .filter(Boolean)
+    .sort();
+  const years = [
+    ...new Set(
+      [...dates, ...finishes.map((d) => d.date).filter(Boolean)].map((d) =>
+        d.slice(0, 4),
+      ),
+    ),
+  ]
+    .sort()
+    .reverse();
+  if (years.length < 2)
+    return '<section class="panel"><h2>Compare years</h2><p>Import a second year of history to compare it here.</p></section>';
+  const first = years.includes(comparisonYears[0])
+    ? comparisonYears[0]
+    : years[1];
+  const second =
+    years.includes(comparisonYears[1]) && comparisonYears[1] !== first
+      ? comparisonYears[1]
+      : years.find((y) => y !== first)!;
+  const pair = [first, second];
+  const limit =
+    !fullYears && pair.includes(String(now.getFullYear()))
+      ? String(now.getMonth() + 1).padStart(2, "0") +
+        "-" +
+        String(now.getDate()).padStart(2, "0")
+      : "12-31";
+  const select = (y: string, id: string) =>
+    `<select id="${id}">${years.map((v) => `<option ${v === y ? "selected" : ""}>${v}</option>`).join("")}</select>`;
+  function counts(values: string[], y: string) {
+    const months = Array<number>(12).fill(0);
+    for (const d of values)
+      if (d.slice(0, 4) === y && d.slice(5) <= limit)
+        months[Number(d.slice(5, 7)) - 1]++;
+    return months;
+  }
+  function table(label: string, values: string[]) {
+    const [a, b] = pair.map((y) => counts(values, y));
+    const observed = new Set(
+      [...dates, ...(label === "Personal finishes" ? values : [])]
+        .filter((d) => d.slice(5) <= limit)
+        .map((d) => d.slice(0, 7)),
+    );
+    const known = (year: string, i: number) =>
+      observed.has(year + "-" + String(i + 1).padStart(2, "0"));
+    const row = (
+      m: string,
+      x: number | null,
+      z: number | null,
+      delta = true,
+    ) => {
+      const diff = x !== null && z !== null && delta ? z - x : null;
+      return `<tr><th scope="row">${m}</th><td>${x ?? "—"}</td><td>${z ?? "—"}</td><td>${diff === null ? "—" : (diff > 0 ? "+" : "") + diff}</td></tr>`;
+    };
+    return `<section class="panel"><h3>${label}</h3><table class="yearTable" aria-label="${label}"><thead><tr><th>Month</th><th>${first}</th><th>${second}</th><th>Change</th></tr></thead><tbody>${"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec"
+      .split(" ")
+      .slice(0, Number(limit.slice(0, 2)))
+      .map((m, i) =>
+        row(m, known(first, i) ? a[i] : null, known(second, i) ? b[i] : null),
+      )
+      .join("")}</tbody><tfoot>${row(
+      "Recorded",
+      a.reduce((v, n) => v + n, 0),
+      b.reduce((v, n) => v + n, 0),
+      Array.from(
+        { length: Number(limit.slice(0, 2)) },
+        (_, i) => known(first, i) && known(second, i),
+      ).every(Boolean),
+    )}</tfoot></table></section>`;
+  }
+  return `<section class="panel"><h2>Compare years</h2><div class="actions"><label>From ${select(first, "compareFrom")}</label><label>To ${select(second, "compareTo")}</label><label><input id="fullYears" type="checkbox" ${fullYears ? "checked" : ""}> Full calendar years</label>${btn("compare", "Compare")}</div><p>${limit === "12-31" ? "Full calendar years" : "Both years through " + now.toLocaleDateString(undefined, { month: "long", day: "numeric" })}. Change is the second year minus the first.</p><small>${dates.length ? "Imported checkouts span " + dates[0] + " through " + dates[dates.length - 1] + ". " : ""}Coverage may be partial. A dash marks a month without source evidence or a change with missing coverage. ${s.loans.length - dates.length} loans lack checkout dates. DNFs without a finish date appear only in the overall tally.</small></section><div class="reportGrid">${table("Family checkouts", dates)}${table("Personal finishes", finishes.map((d) => d.date).filter(Boolean))}</div>`;
+}
 function readingReport(s: State) {
   const decisions = s.loans
     .map((loan) => s.decisions[loan.key])
@@ -609,9 +690,11 @@ function readingReport(s: State) {
     [reading, "Currently reading"],
   ]
     .map(([n, label]) => `<div><strong>${n}</strong>${label}</div>`)
-    .join("")}</div><img class="shelfResident" src="nap.svg" alt=""></div><p class="shelfCaption">Each reviewed loan counts once, including rereads.</p>
+    .join(
+      "",
+    )}</div><img class="shelfResident" src="nap.svg" alt=""></div><p class="shelfCaption">Each reviewed loan counts once, including rereads.</p>
     <div class="reportGrid"><section class="panel"><h2>Finishes by month</h2>${timeline || "<p>No dated finishes yet.</p>"}<small>${undated} without a read date · ${estimated} with an estimated read date</small></section>
-    <section class="panel"><h2>How you rated your reads</h2>${bars(["1 star", "2 stars", "3 stars", "4 stars", "5 stars"], ratings)}<small>${finished.length - ratings.reduce((a, b) => a + b, 0)} finished without a rating</small></section></div>`;
+    <section class="panel"><h2>How you rated your reads</h2>${bars(["1 star", "2 stars", "3 stars", "4 stars", "5 stars"], ratings)}<small>${finished.length - ratings.reduce((a, b) => a + b, 0)} finished without a rating</small></section></div>${yearComparison(s)}`;
 }
 function settings() {
   return `<section class="panel"><h3>Local checks</h3><details><summary>How folder checks work</summary><p>Save Borrowing History or IndyPL PDFs together in a dedicated local folder. Choose it after saving the first PDF. When enabled, checks run about 30 seconds after a change. They pause during editing, dialogs and demo mode. Prints without audience information need review or a rule.</p></details>
@@ -811,7 +894,7 @@ async function act(action: string) {
     switch (cmd) {
       case "imports":
         popup(
-          `<h2>Bring in books</h2><p>Choose a local file or enter a return by hand.</p><div class="importList">${btn("goodreads", "Import Goodreads<small>Library export · CSV</small>")}${btn("library", "Import returns<small>IndyPL print · PDF, CSV or JSON</small>")}${btn("add", "Add return<small>Enter one book manually</small>")}</div>`,
+          `<h2>Bring in books</h2><p>Choose a local file or enter a return by hand.</p><div class="importList">${btn("goodreads", "Import Goodreads<small>Library export · CSV</small>")}${(!demo ? btn("historyPreview", "Import all years<small>Preview historical files</small>") : "") + btn("library", "Import returns<small>IndyPL print · PDF, CSV or JSON</small>")}${btn("add", "Add return<small>Enter one book manually</small>")}</div>`,
         );
         return;
       case "covers":
@@ -840,6 +923,42 @@ async function act(action: string) {
       case "close":
         if (!leaveCoverSearch()) dialog.close();
         return;
+      case "compare":
+        if (val("compareFrom") === val("compareTo")) {
+          notice("Choose two different years.");
+          return;
+        }
+        comparisonYears = [val("compareFrom"), val("compareTo")];
+        fullYears = checked("fullYears");
+        render();
+        get("#compareFrom").focus();
+        return;
+      case "historyPreview": {
+        if (demo) return;
+        historyPreview = undefined;
+        const data = await bridge("historyFiles");
+        if (!data) return;
+        historyPreview = previewHistory(state, data);
+        const { total, added, dates, years, repeated } = historyPreview;
+        popup(
+          `<h2>Import all years</h2><p>${total} distinct loans · ${added} new · ${total - added} already in History · ${repeated} repeated source rows</p><p>${[
+            ...years,
+          ]
+            .sort()
+            .map(([year, count]) => esc(year) + " · " + count)
+            .join(
+              " / ",
+            )}</p><p>${dates.length ? dates[0] + " through " + dates[dates.length - 1] : "Dates unavailable"}</p>` +
+            btn("historyApply", "Import all years", "primary"),
+        );
+        return;
+      }
+      case "historyApply":
+        if (!dialog.open || !historyPreview) return;
+        state = historyPreview.result;
+        message = historyPreview.added + " new loans from historical files";
+        historyPreview = undefined;
+        break;
       case "page":
         notice("");
         page = i;
@@ -1314,15 +1433,17 @@ async function act(action: string) {
       state.failures++;
     }
     const error =
-      cmd === "folder"
-        ? "Choose a folder with valid Borrowing History or IndyPL PDFs. Check file access and PDF layout."
-        : cmd === "goodreads"
-          ? "Check the Goodreads CSV. Snapshots missing previous Book IDs are blocked to avoid duplicates."
-          : ["library", "goodreads", "auto", "sync"].includes(cmd)
-            ? "Check the file format, dates, access and page completeness. No records imported."
-            : cmd === "export"
-              ? "Check the destination and storage. Inspect any saved CSV before retrying."
-              : "Local operation failed. Check file permissions and storage.";
+      cmd === "historyPreview"
+        ? "Choose up to 50 history PDFs or one CSV or JSON file. Check the layout and try again."
+        : cmd === "folder"
+          ? "Choose a folder with valid Borrowing History or IndyPL PDFs. Check file access and PDF layout."
+          : cmd === "goodreads"
+            ? "Check the Goodreads CSV. Snapshots missing previous Book IDs are blocked to avoid duplicates."
+            : ["library", "goodreads", "auto", "sync"].includes(cmd)
+              ? "Check the file format, dates, access and page completeness. No records imported."
+              : cmd === "export"
+                ? "Check the destination and storage. Inspect any saved CSV before retrying."
+                : "Local operation failed. Check file permissions and storage.";
     state.errors.unshift(stamp(Date.now()) + " · " + error);
     state.errors.length = Math.min(20, state.errors.length);
     try {

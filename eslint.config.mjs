@@ -8,7 +8,7 @@ export default [
         "error",
         {
           varsIgnorePattern:
-            "^(parsePrints|fresh|snapshot|ingest|csv|plan|due)$",
+            "^(parsePrints|fresh|previewHistory|snapshot|ingest|csv|plan|due)$",
         },
       ],
     },

@@ -589,6 +589,16 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
       true,
     );
     await shot("reports-narrow");
+    assert.equal(await page.locator(".yearTable").count(), 2);
+    await page.selectOption("#compareFrom", "2026");
+    await page.selectOption("#compareTo", "2027");
+    await click("compare");
+    assert.match(
+      await page.locator(".yearTable").first().innerText(),
+      /2026\s+2027/,
+    );
+    await page.locator(".yearTable").first().scrollIntoViewIfNeeded();
+    await shot("comparison-narrow");
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

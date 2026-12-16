@@ -5,7 +5,7 @@ const test = require("node:test"),
 const api = new Function(
   "Papa",
   fs.readFileSync("build/app.js", "utf8").split("const bridge =")[0] +
-    ";return {fresh,ingest,snapshot,inspectLoan,day,classify,plan,match,csv,isbn,due,normalize}",
+    ";return {fresh,previewHistory,ingest,snapshot,inspectLoan,day,classify,plan,match,csv,isbn,due,normalize}",
 )(Papa);
 const {
   fresh,
@@ -294,4 +294,21 @@ test("Goodreads export uses the sample ISBN field and drops the generic novel su
   assert.equal(row.Title, "Signal Fields");
   assert.equal(row.ISBN, isbn(book.isbn));
   assert.equal(s.loans[0].title, "Signal Fields A Novel");
+});
+
+test("historical preview preserves reviewed loans and imports overlapping years atomically", () => {
+  const s = fresh();
+  add(s, book);
+  approve(s);
+  const before = structuredClone(s);
+  const old = { ...book, checkout: "2024-12-29", returned: "2025-01-02" };
+  const raw = JSON.stringify([book, old, old]);
+  const p = api.previewHistory(s, raw);
+  assert.deepEqual([p.total, p.added, p.result.loans.length], [2, 1, 2]);
+  assert.deepEqual(p.result.decisions, s.decisions);
+  assert.equal(api.previewHistory(p.result, raw).added, 0);
+  assert.throws(() =>
+    api.previewHistory(s, JSON.stringify([old, { title: "broken" }])),
+  );
+  assert.deepEqual(s, before);
 });
