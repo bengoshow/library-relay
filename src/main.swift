@@ -232,7 +232,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
       styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
     )
     window.minSize = NSSize(width: 350, height: 460)
-    window.title = "Library Relay"
+    window.title = "Library Relay " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
     window.center()
     window.isReleasedWhenClosed = false
     let config = WKWebViewConfiguration()

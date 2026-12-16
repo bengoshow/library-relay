@@ -55,3 +55,7 @@ Open **Junior filters** in Review, Excluded or Settings. Expand Titles to previe
 IndyPL print imports and CSV/JSON callNumber values distinguish J GN, J FIC and J LT FIC, J E, J Z, J P, J B, J Readalong and numbered juvenile shelves. Reading levels are estimates. Classified CSV files can also supply category (for example Junior Graphic Novels or Possible Junior Graphic Novels). Possible categories are opt-in and must be supplied by the file. Format alone never identifies a child’s loan.
 
 Older imports with detailed juvenile audience labels work immediately. For missing category information, import a classified copy with the same loan keys and a cutoff covering the original dates. Keep every row. Importing a subset leaves older loans in place.
+
+## Install 0.3.0 on Apple silicon
+
+This update adds persistent Junior filters. Quit Library Relay with Command-Q. From the repository root on macOS 13 or newer, run `npm ci` and then `bash install-mac.sh`. The installer builds and verifies build 4, backs up your app and local data under `~/Library/Application Support/Library Relay Backups`, then installs to /Applications. If permissions require Finder, drag the revealed app into Applications. Keep backups private.
