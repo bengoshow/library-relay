@@ -1097,3 +1097,16 @@ dialog h2:focus {
 .yearTable tfoot {
   border-top: 2px solid var(--pine);
 }
+
+.juniorRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px 0;
+  border-bottom: 1px solid #8883;
+}
+.juniorRow details[open] { width: 100%; }
+.juniorRow details div { max-height: 180px; overflow: auto; }
+.juniorRow details p { margin: 4px 0; }

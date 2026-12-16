@@ -5,6 +5,7 @@ type Loan = {
   author: string;
   format: string;
   audience: string;
+  junior: string;
   series: string;
   returned: string;
   checkout: string;
@@ -46,6 +47,7 @@ function fresh() {
     loans: [] as Loan[],
     books: [] as Row[],
     decisions: {} as Record<string, Decision>,
+    juniorFilters: undefined as string[] | undefined,
     rules: [] as Rule[],
     pubs: [] as Publication[],
     errors: [] as string[],
@@ -214,6 +216,7 @@ function normalize(r: Row): Loan {
     work,
     edition,
     audience: get("audience"),
+    junior: importedGroup(get("callnumber"), get("category"), get("audience")),
     subjects: get("subjects", "subject"),
     series: get("series"),
     url: get("url", "recordurl"),
@@ -319,6 +322,51 @@ function previewHistory(current: State, data: string) {
   };
 }
 const buckets = ["Eligible", "Children’s", "Non-book", "Uncertain"];
+const juniorShelves = new Map([
+  ["GN", "Graphic Novels"],
+  ["FIC", "Chapter Books"],
+  ["E", "Early Chapter Books"],
+  ["Z", "Beginning Readers"],
+  ["P", "Picture Books"],
+  ["B", "Biographies"],
+  ["READALONG", "Readalongs"],
+  ["NUM", "Nonfiction"],
+  ["OTHER", "Other"],
+]);
+const juniorGroups = Array.from(
+  juniorShelves.values(),
+  (name) => "Junior " + name,
+);
+const filterGroups = [
+  ...juniorGroups,
+  ...juniorGroups.map((name) => "Possible " + name),
+];
+
+function importedGroup(call: string, category: string, audience: string) {
+  const parts = call
+    .toUpperCase()
+    .replace(/^SPANISH\s+/, "")
+    .split(/\s+/);
+  if (parts[0] === "J") {
+    const code = parts[1] === "LT" ? parts[2] : parts[1];
+    return (
+      "Junior " +
+      (juniorShelves.get(/^\d/.test(code) ? "NUM" : code) ?? "Other")
+    );
+  }
+  if (call) return "";
+  const name = category || audience.match(/^Juvenile \((.+)\)$/)?.[1] || "";
+  return filterGroups.includes(name) ? name : "";
+}
+
+// Earlier libraries retained the audience label but discarded CSV categories.
+function juniorGroup(l: Loan) {
+  return l.junior || importedGroup("", "", l.audience);
+}
+function juniorSelection(s: State) {
+  return s.juniorFilters ?? juniorGroups;
+}
+
 function classify(s: State, l: Loan) {
   const rule = s.rules.find((r) => norm(l[r.field]) === norm(r.value));
   if (rule)
@@ -336,6 +384,14 @@ function classify(s: State, l: Loan) {
   });
   if (/\b(dvd|blu ray|movie|music|film|game|video|magazine)\b/.test(f))
     return result(2, l.format);
+  const group = juniorGroup(l);
+  if (group) {
+    const exclude = juniorSelection(s).includes(group);
+    return {
+      ...result(exclude ? 1 : 3, group),
+      confidence: group.startsWith("Possible ") ? "Low" : "Inferred",
+    };
+  }
   if (
     /\b(children|child|juvenile|kids|middle grade|middle school|j fiction|j graphic)\b/.test(
       a + " " + f,

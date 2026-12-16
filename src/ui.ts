@@ -696,6 +696,55 @@ function readingReport(s: State) {
     <div class="reportGrid"><section class="panel"><h2>Finishes by month</h2>${timeline || "<p>No dated finishes yet.</p>"}<small>${undated} without a read date · ${estimated} with an estimated read date</small></section>
     <section class="panel"><h2>How you rated your reads</h2>${bars(["1 star", "2 stars", "3 stars", "4 stars", "5 stars"], ratings)}<small>${finished.length - ratings.reduce((a, b) => a + b, 0)} finished without a rating</small></section></div>${yearComparison(s)}`;
 }
+function juniorDialog() {
+  const groups = new Map<string, Loan[]>();
+  for (const loan of state.loans) {
+    const group = juniorGroup(loan);
+    if (!group || state.decisions[loan.key]) continue;
+    const classification = classify(state, loan);
+    if (
+      classification.confidence === "Manual" ||
+      classification.bucket === "Non-book"
+    )
+      continue;
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group)!.push(loan);
+  }
+  const selected = juniorSelection(state);
+  function choices(names: string[]) {
+    return names
+      .map((name) => {
+        const loans = groups.get(name) ?? [];
+        return `<div class="juniorRow"><label><input type="checkbox" name="junior" value="${name}" data-count="${loans.length}" ${selected.includes(name) ? "checked" : ""}> ${name} (${loans.length})</label>
+      ${loans.length ? `<details><summary>Titles</summary><div>${loans.map((l) => "<p>" + esc(l.title) + " · " + esc(l.checkout || l.returned) + "</p>").join("")}</div></details>` : ""}</div>`;
+      })
+      .join("");
+  }
+  popup(`<h2>Junior filters</h2>
+  <p>Checked groups move to Excluded. Uncheck to review individually. Decisions and custom rules take priority and are omitted from counts.</p>
+  ${groups.size ? "" : "<p>Import a classified CSV with category or callNumber, or new IndyPL print files, to identify groups.</p>"}
+  <div class="actions">${btn("juniorDefault", "Shelf codes only")}${btn("juniorClear", "Clear all")}</div>
+  <h3>Junior shelves</h3><small>Chapter books use J FIC and J LT FIC. Early chapter books use J E. Reading levels are estimates.</small>
+  ${choices(juniorGroups)}
+  <details><summary>Possible matches · optional</summary><p>Imported title matches without a confirmed shelf code.</p>${choices(filterGroups.slice(juniorGroups.length))}</details>
+  <div class="actions"><strong id="juniorCount" aria-live="polite"></strong>${btn("juniorApply", "Apply filters", "primary")}</div>`);
+  dialog
+    .querySelectorAll('input[name="junior"]')
+    .forEach((box) => box.addEventListener("change", countJunior));
+  countJunior();
+}
+function juniorBoxes() {
+  return Array.from(
+    dialog.querySelectorAll<HTMLInputElement>('input[name="junior"]'),
+  );
+}
+function countJunior() {
+  get("#juniorCount").textContent =
+    juniorBoxes()
+      .reduce((n, b) => n + (b.checked ? Number(b.dataset.count) : 0), 0)
+      .toLocaleString() + " to exclude";
+}
+
 function settings() {
   return `<section class="panel"><h3>Local checks</h3><details><summary>How folder checks work</summary><p>Save Borrowing History or IndyPL PDFs together in a dedicated local folder. Choose it after saving the first PDF. When enabled, checks run about 30 seconds after a change. They pause during editing, dialogs and demo mode. Prints without audience information need review or a rule.</p></details>
  ${!demo ? btn("folder", state.folder ? "Change watched folder" : "Watch PDF folder") : ""}
@@ -703,6 +752,7 @@ function settings() {
  <label><input type="checkbox" id="notify" ${state.notify ? "checked" : ""}> Notify me about new loans and errors</label>
  <div class="actions">${btn("prefs", "Save settings", "primary")}${!demo ? btn("toggle", startup ? "Disable launch at login" : "Launch at login") : ""}${state.source ? btn("detach", "Disconnect source") : ""}</div>
  <small>The cutoff uses checkout dates when returns are missing. Changes to the start date apply on the next import. Saved loans stay in History.</small></section>
+ <section class="panel"><h3>Junior collections</h3>${btn("juniorOpen", "Junior filters")}</section>
  <details class="panel"><summary>Classification rules (${state.rules.length})</summary><p>Open a book to preview a rule. Your individual decisions take priority.</p>${state.rules.map((r, i) => "<p>" + r.field + " · " + esc(r.value) + " → " + r.bucket + " " + btn("remove:" + i, "Remove") + "</p>").join("")}</details>
  ${googleSettings()}<details class="panel" ${state.failures ? "open" : ""}><summary>Data &amp; recovery</summary><p>Exports may contain personal data. Save them in a private local folder.</p><div class="actions">${btn("all", "All records · JSON")}${btn("new", "Latest new loans · CSV")}${btn("allcsv", "All loans · CSV")}${btn("reset", "Reset local library", "danger")}</div><h3>Recent errors</h3>${state.errors.map((e) => "<p>" + esc(e) + "</p>").join("") || "<p>No errors logged.</p>"}</details>`;
 }
@@ -753,7 +803,7 @@ function render() {
  }
  <div class="toolbar"><div class="search"><input type="search" id="filter" aria-label="Search title or author" placeholder="Search title or author" value="${esc(filter)}"><button aria-label="Search" data-action="search">${icon("M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0")}</button></div>
  ${page === 1 && !demo ? btn("covers", icon("M3 4h18v16H3z M3 16l5-5 5 5 3-3 5 5 M14 9h2") + "Find covers") : ""}
- ${page === 1 ? btn("batch", "Batch review", "primary") : ""}</div>
+ ${page === 1 || page === 2 ? btn("juniorOpen", "Junior filters") : ""} ${page === 1 ? btn("batch", "Batch review", "primary") : ""}</div>
  <div class="listMeta">${list.length} ${page === 4 ? "finished" : list.length === 1 ? "loan" : "loans"}${page === 1 && !demo ? " · " + savedArt + (savedArt === 1 ? " cover" : " covers") + " saved locally" : ""}</div>
  ${list.map((g) => card(g.l, batch)).join("") || `<div class="empty">${art}<h2>${filter ? "No matching books" : page === 1 ? "All caught up" : "Nothing on this shelf yet"}</h2><p>${filter ? "Try a different title or author." : "Your books will appear here as you import and review them."}</p></div>`}`
  }</main>`;
@@ -892,6 +942,22 @@ async function act(action: string) {
     }
     if (["goodreads", "library", "add"].includes(cmd)) dialog.close();
     switch (cmd) {
+      case "juniorOpen":
+        juniorDialog();
+        return;
+      case "juniorDefault":
+      case "juniorClear":
+        for (const box of juniorBoxes())
+          box.checked =
+            cmd === "juniorDefault" && juniorGroups.includes(box.value);
+        countJunior();
+        return;
+      case "juniorApply":
+        state.juniorFilters = juniorBoxes()
+          .filter((box) => box.checked)
+          .map((box) => box.value);
+        message = "Junior filters saved";
+        break;
       case "imports":
         popup(
           `<h2>Bring in books</h2><p>Choose a local file or enter a return by hand.</p><div class="importList">${btn("goodreads", "Import Goodreads<small>Library export · CSV</small>")}${(!demo ? btn("historyPreview", "Import all years<small>Preview historical files</small>") : "") + btn("library", "Import returns<small>IndyPL print · PDF, CSV or JSON</small>")}${btn("add", "Add return<small>Enter one book manually</small>")}</div>`,
