@@ -383,6 +383,38 @@ summary {
 details.panel summary {
   font: 21px var(--serif);
 }
+.workflowGuide {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.workflowGuideBody {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  margin-top: 12px;
+}
+.workflowGuideBody img {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+.workflowGuideBody ol {
+  margin: 0;
+  padding-inline-start: 1.35rem;
+}
+.workflowGuideBody li + li {
+  margin-top: 0.6rem;
+}
+@media (max-width: 550px) {
+  .workflowGuideBody {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .workflowGuideBody img {
+    width: 88px;
+  }
+}
 .toolbar {
   margin: 22px 0;
 }

@@ -145,10 +145,38 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     assert.match(await text(), /No picks yet/);
     await click("page:0");
     await click("demo");
+    for (const width of [1150, 350]) {
+      await page.setViewportSize({ width, height: 780 });
+      await click("imports");
+      const importGuide = page.locator("dialog .workflowGuide");
+      await importGuide.locator("summary").press("Space");
+      assert.match(await importGuide.innerText(), /Save as PDF.*gap/s);
+      assert.match(await importGuide.innerText(), /Watch PDF folder.*Clear date/s);
+      assert.equal(await page.locator('dialog [data-action="library"]').count(), 0);
+      assert.ok(await importGuide.locator("img").evaluate((img) => img.decode().then(() => img.naturalWidth > 0)));
+      assert.ok(await page.locator("dialog").evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth));
+      await shot("import-guide-" + width);
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("dialog", { state: "hidden" });
+      await click("page:4");
+      const exportGuide = page.locator("main .workflowGuide");
+      await exportGuide.locator("summary").press("Enter");
+      assert.match(await exportGuide.innerText(), /Export Library.*Save CSV.*Record manual submission.*Verified/s);
+      assert.match(await exportGuide.innerText(), /The Orchard Beyond Mars.*A Map of Quiet Rivers/s);
+      assert.ok(await exportGuide.locator("img").evaluate((img) => img.decode().then(() => img.naturalWidth > 0)));
+      assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+      await shot("export-guide-" + width);
+      await click("page:0");
+    }
+    await page.setViewportSize({ width: 1150, height: 780 });
     await click("page:1");
     await click("review:0");
     await star(0, 5).click();
     await click("choose:0:0");
+    await click("page:4");
+    await click("preview");
+    assert.match(await page.locator("dialog").innerText(), /The Orchard Beyond Mars.*My Rating: 5/s);
+    await click("close");
     await click("page:7");
     assert.match(await text(), /The Distant Orchard/);
     assert.ok(await page.locator(".recPick .recArt .jacket").count());
