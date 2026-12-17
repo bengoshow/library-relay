@@ -60,6 +60,13 @@ IndyPL print imports and CSV/JSON callNumber values distinguish J GN, J FIC and 
 
 Older imports with detailed juvenile audience labels work immediately. For missing category information, import a classified copy with the same loan keys and a cutoff covering the original dates. Keep every row. Importing a subset leaves older loans in place.
 
-## Install 0.4.0 on Apple silicon
+## Install on Apple silicon
 
-This update combines persistent Junior filters and offline Recommendations. See [release notes](RELEASE_NOTES.md). Quit Library Relay with Command-Q. From the repository root on macOS 13 or newer, run `npm ci` and then `bash install-mac.sh`. The installer builds and verifies build 5, backs up your app and local data under `~/Library/Application Support/Library Relay Backups`, then installs to /Applications. If permissions require Finder, drag the revealed app into Applications. Keep backups private.
+See the [release notes](RELEASE_NOTES.md). Quit Library Relay with Command-Q. From the repository root on macOS 13 or newer, run `npm ci` and then `bash install-mac.sh`. The installer builds and verifies the app, backs up your app and local data under `~/Library/Application Support/Library Relay Backups`, then installs to /Applications. If permissions require Finder, drag the revealed app into Applications. Keep backups private.
+
+## Issue workflow
+
+1. Review open issues against the latest `main` and choose the smallest outstanding change with a clear way to verify it. Track bug fixes in their issues. For an idea, start a GitHub Discussion before building, with approval for the post.
+2. Start a `feature/` branch from the latest `main`. Reproduce bugs before editing, use synthetic library data for verification, and commit at meaningful checkpoints. Keep the branch, latest commit, pending checks, and blockers in the work thread so work can resume after an interruption.
+3. Set a local Codex heartbeat in the work thread to check every five hours. If usage ran out, resume from the working tree or latest checkpoint once the check-in can run. Check for work already in progress before restarting. Pause the heartbeat if a draft PR is open or the only remaining step needs approval.
+4. For an app change, update the package version, macOS build number, installer verification, and [release notes](RELEASE_NOTES.md). Prepare a draft PR with the linked issue, version, and checks you ran. Get approval for the exact push and PR before publishing them. Acceptance and release each require separate approval.

@@ -139,6 +139,49 @@ test("scheduling, retry cap, disabled checks", () => {
   s.hours = 0;
   assert.equal(due(s), 0);
 });
+test("later snapshots recheck read fields for rated and unrated exports", () => {
+  for (const stars of ["", "4"]) {
+    const s = fresh();
+    snapshot(s, gr.replace("0306406152", ""));
+    add(s, book);
+    approve(s);
+    Object.assign(s.decisions[s.loans[0].key], {
+      date: "2026-01-01",
+      rating: stars,
+    });
+    const [publication] = plan(s).pubs;
+    const matching = {
+      "Book Id": "1",
+      Title: book.title,
+      Author: book.author,
+      ISBN: book.isbn,
+      "Exclusive Shelf": "read",
+      Bookshelves: publication.shelf,
+      "Date Read": "2026/01/01",
+      "My Rating": stars,
+    };
+    const changes = {
+      "Exclusive Shelf": "to-read",
+      Bookshelves: "another-tag",
+      "Date Read": "2026/02/01",
+    };
+    assert.ok(publication.shelf);
+    s.pubs.push(publication);
+    for (const [field, value] of Object.entries(changes)) {
+      snapshot(s, Papa.unparse([matching]));
+      assert.equal(publication.stage, "Verified");
+      snapshot(s, Papa.unparse([{ ...matching, [field]: value }]));
+      assert.equal(publication.stage, "Check snapshot", `${field}, stars: ${stars}`);
+    }
+    snapshot(s, Papa.unparse([matching]));
+    assert.equal(publication.stage, "Verified");
+    for (const stage of ["Exported", "Submitted", "Failed"]) {
+      publication.stage = stage;
+      snapshot(s, Papa.unparse([{ ...matching, "Exclusive Shelf": "to-read" }]));
+      assert.equal(publication.stage, stage);
+    }
+  }
+});
 test("conservative metadata, missing dates and ambiguity", () => {
   const s = fresh();
   snapshot(s, gr + '\r\n2,"Sky, Red",C D,read,,,,');
