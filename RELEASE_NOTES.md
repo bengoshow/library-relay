@@ -1,6 +1,40 @@
-# Library Relay 0.4.0
+# Library Relay release notes
+
+## 0.4.0
 
 - **Junior filters.** Preview titles in each junior group and choose which groups go to Excluded. Choices apply to future imports. Existing review decisions and custom rules take priority.
 - **Offline Recommendations.** See up to five unread picks from your Goodreads to-read shelf and a locally imported CSV. Each pick explains the reading evidence behind it. Dismiss or restore picks and add local cover art.
 - **Local upgrade.** Requires Apple silicon and macOS 13 or later. Quit Library Relay and run `npm ci` followed by `bash install-mac.sh`. The installer saves a private backup of the previous app and library, then installs build 5 in Applications. See the [installation and recovery instructions](README.md).
 - **Limits.** The local build uses ad hoc signing. Public distribution and in-app updates are tracked separately.
+
+## 0.3.0 · Local build 4
+
+- **Junior filters.** Added persistent, opt-in filters for junior collection groups, including title previews. Existing decisions and custom rules take priority. Possible junior matches require an explicit opt-in.
+- **Local installer.** Added a script for Apple silicon Macs that backs up the app and local library before installing in Applications.
+
+[0.3.0 build commit](https://github.com/bengoshow/library-relay/commit/5f1a714)
+
+## 0.2.1 · Local development builds
+
+- **Read dates.** Finished books initially used their checkout dates as editable estimates. You could use the return date where available or leave the date blank.
+- **Mac icons.** Added a Dock icon and a menu bar icon.
+- **Cover lookup and Goodreads exports.** Later builds preferred Google Books for cover searches when a session key was available, added re-export for selected books, and accepted Goodreads tag shelf links.
+- **Reading reports and history.** Later builds added illustrated monthly finish and star-rating summaries, historical loan import with a preview, and comparisons across reading years.
+
+[Changes after the 0.2.0 tag through the historical-import build](https://github.com/bengoshow/library-relay/compare/v0.2.0...860d6a5)
+
+## 0.2.0 · Tagged release
+
+- **Bookshop redesign.** Refreshed the review interface and added illustrated cover placeholders.
+- **Ratings.** Added keyboard-accessible star ratings and carried approved ratings into Goodreads CSV exports. A fresh Goodreads snapshot could verify the exported rating.
+- **Optional cover lookup.** Added Google Books as a cover source and support for pasting a WorldCat link to look up a cover.
+
+[0.2.0 tag](https://github.com/bengoshow/library-relay/tree/v0.2.0)
+
+## 0.1.0 · Initial local build
+
+- **Library imports.** Imported IndyPL borrowing-history PDFs, CSV or JSON, with manual entry and an optional watched PDF folder.
+- **Review and Goodreads handoff.** Added a review queue, family exclusions, batch decisions, and Goodreads snapshot matching. Approved new reads could be exported to CSV for manual upload.
+- **Local library and covers.** Kept library records on the Mac, with optional Open Library cover lookups and local artwork.
+
+[Initial build commit](https://github.com/bengoshow/library-relay/commit/0421b8e)
