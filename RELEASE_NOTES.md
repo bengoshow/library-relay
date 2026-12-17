@@ -1,5 +1,10 @@
 # Library Relay release notes
 
+## 0.4.4 · Build 9
+
+- **Illustrated workflow guides.** Find step-by-step help in Import for saving and checking IndyPL borrowing-history PDFs, and in Exports for previewing a Goodreads CSV, handling existing books and rereads, and verifying with a fresh snapshot. Both guides are available in the sample library.
+- **Local upgrade.** Requires Apple silicon and macOS 13 or later. Follow the [installation and recovery instructions](README.md). The build uses ad hoc signing.
+
 ## 0.4.2 · Build 7
 
 - **About Library Relay.** Open the About window from the Library Relay menu bar icon to see the mascot, installed version and build, and credits.
