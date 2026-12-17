@@ -135,9 +135,9 @@ function snapshot(s: State, text: string) {
   for (const p of s.pubs) {
     const loan = s.loans.find((l) => l.key === p.key)!;
     const { book } = match(s, loan);
+    if (p.stage === "Verified") p.stage = "Check snapshot";
     if (p.rating) {
       p.ratingMismatch = rating(book?.["My Rating"]) !== p.rating;
-      if (p.stage === "Verified") p.stage = "Check snapshot";
       if (p.ratingMismatch) continue;
     }
     if (

@@ -1,5 +1,10 @@
 # Library Relay release notes
 
+## 0.4.1 · Build 6
+
+- **Goodreads verification.** Importing a newer Goodreads snapshot now rechecks unrated exports when a book’s read shelf, requested tag, or read date changes. Import a matching snapshot to verify the export again.
+- **Local upgrade.** Requires Apple silicon and macOS 13 or later. Follow the [installation and recovery instructions](README.md). The build uses ad hoc signing.
+
 ## 0.4.0
 
 - **Junior filters.** Preview titles in each junior group and choose which groups go to Excluded. Choices apply to future imports. Existing review decisions and custom rules take priority.
