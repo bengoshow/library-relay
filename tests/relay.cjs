@@ -312,3 +312,56 @@ test("historical preview preserves reviewed loans and imports overlapping years 
   );
   assert.deepEqual(s, before);
 });
+
+test("junior filters persist and leave adult comics, decisions and rules alone", () => {
+  const s = fresh();
+  delete s.juniorFilters;
+  const row = {
+    ...book,
+    format: "Graphic Novel",
+    audience: "Juvenile (Junior Graphic Novels)",
+  };
+  add(s, row);
+  const loan = s.loans[0];
+  delete loan.junior;
+  assert.ok(inspectLoan(s, loan).excluded);
+  s.juniorFilters = [];
+  assert.equal(classify(s, loan).bucket, "Uncertain");
+  add(s, { ...row, callNumber: "Spanish J GN ABC" });
+  assert.equal(s.loans.length, 1);
+  assert.equal(s.loans[0].junior, "Junior Graphic Novels");
+  assert.ok(!inspectLoan(JSON.parse(JSON.stringify(s)), s.loans[0]).excluded);
+  s.juniorFilters = ["Junior Graphic Novels"];
+  assert.ok(inspectLoan(s, loan).excluded);
+  assert.ok(
+    !inspectLoan(
+      s,
+      normalize({ ...book, format: "Graphic Novel", callNumber: "GN ABC" }),
+    ).excluded,
+  );
+  s.decisions[loan.key] = { choice: "Finished", date: "", approx: false };
+  assert.ok(!inspectLoan(s, loan).excluded);
+  delete s.decisions[loan.key];
+  s.rules.push({ field: "title", value: loan.title, bucket: "Eligible" });
+  assert.equal(classify(s, loan).bucket, "Eligible");
+});
+test("title matches are opt-in and junior shelf codes are independent", () => {
+  const s = fresh();
+  const category = "Possible Junior Graphic Novels";
+  const l = normalize({ ...book, audience: "Review", category });
+  assert.ok(!inspectLoan(s, l).excluded);
+  s.juniorFilters = [category, "Junior Chapter Books"];
+  assert.ok(inspectLoan(s, l).excluded);
+  for (const callNumber of [
+    "J FIC ABC",
+    "J LT FIC ABC",
+    "J E ABC",
+    "J GN ABC",
+    "J Z ABC",
+  ]) {
+    assert.equal(
+      inspectLoan(s, normalize({ ...book, callNumber })).excluded,
+      callNumber.includes("FIC"),
+    );
+  }
+});

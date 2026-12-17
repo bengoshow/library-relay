@@ -114,6 +114,7 @@ function historyTable(raw: string): Row[] {
       format,
       checkout,
       audience,
+      callNumber: details,
     };
   });
 }

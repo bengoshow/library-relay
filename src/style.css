@@ -1126,3 +1126,16 @@ dialog h2:focus {
 .recReason { margin: .7rem 0; font-size: .9rem; color: var(--muted); }
 .recCopy .actions { gap: .9rem; }
 .recCopy .link { padding: .25rem 0; font-size: .83rem; }
+
+.juniorRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px 0;
+  border-bottom: 1px solid #8883;
+}
+.juniorRow details[open] { width: 100%; }
+.juniorRow details div { max-height: 180px; overflow: auto; }
+.juniorRow details p { margin: 4px 0; }
