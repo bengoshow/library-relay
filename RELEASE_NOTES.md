@@ -10,12 +10,15 @@
 - **Goodreads verification.** Importing a newer Goodreads snapshot now rechecks unrated exports when a book’s read shelf, requested tag, or read date changes. Import a matching snapshot to verify the export again.
 - **Local upgrade.** Requires Apple silicon and macOS 13 or later. Follow the [installation and recovery instructions](README.md). The build uses ad hoc signing.
 
-## 0.4.0
+## 0.4.0 · Tagged release · Build 5
 
 - **Junior filters.** Preview titles in each junior group and choose which groups go to Excluded. Choices apply to future imports. Existing review decisions and custom rules take priority.
 - **Offline Recommendations.** See up to five unread picks from your Goodreads to-read shelf and a locally imported CSV. Each pick explains the reading evidence behind it. Dismiss or restore picks and add local cover art.
-- **Local upgrade.** Requires Apple silicon and macOS 13 or later. Quit Library Relay and run `npm ci` followed by `bash install-mac.sh`. The installer saves a private backup of the previous app and library, then installs build 5 in Applications. See the [installation and recovery instructions](README.md).
-- **Limits.** The local build uses ad hoc signing. Public distribution and in-app updates are tracked separately.
+- **Reading history and reports.** Preview historical loan imports, compare reading years, and see monthly finishes and star ratings.
+- **Install or upgrade.** Requires Apple silicon and macOS 13 or later. Quit Library Relay, back up the current app and library, then expand the release ZIP and move the app to Applications. The [0.4.0 source installer](https://github.com/bengoshow/library-relay/blob/v0.4.0/README.md#install-040-on-apple-silicon) backs up both before installing.
+- **Limits.** The app uses ad hoc signing, so macOS may block it. Goodreads posting is manual. Public distribution and in-app updates are tracked in [#6](https://github.com/bengoshow/library-relay/issues/6).
+
+[0.4.0 release and download](https://github.com/bengoshow/library-relay/releases/tag/v0.4.0)
 
 ## 0.3.0 · Local build 4
 
@@ -33,13 +36,15 @@
 
 [Changes after the 0.2.0 tag through the historical-import build](https://github.com/bengoshow/library-relay/compare/v0.2.0...860d6a5)
 
-## 0.2.0 · Tagged release
+## 0.2.0 · Tagged release · Build 2
 
 - **Bookshop redesign.** Refreshed the review interface and added illustrated cover placeholders.
 - **Ratings.** Added keyboard-accessible star ratings and carried approved ratings into Goodreads CSV exports. A fresh Goodreads snapshot could verify the exported rating.
 - **Optional cover lookup.** Added Google Books as a cover source and support for pasting a WorldCat link to look up a cover.
+- **Install or upgrade.** Requires Apple silicon and macOS 13 or later. Quit the running copy with Command-Q, expand the release ZIP, then open Library Relay. Existing library records are stored separately from the app.
+- **Limits.** The app uses ad hoc signing, so macOS may block it. Goodreads posting is manual. Quitting clears the Google Books session key and temporary Google artwork.
 
-[0.2.0 tag](https://github.com/bengoshow/library-relay/tree/v0.2.0)
+[0.2.0 release and download](https://github.com/bengoshow/library-relay/releases/tag/v0.2.0)
 
 ## 0.1.0 · Initial local build
 
