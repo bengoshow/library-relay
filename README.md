@@ -6,6 +6,10 @@ Open **build/Library Relay.app** on this Mac. The menu bar book opens the window
 
 On an empty loan list, use **Try sample library**. In **Review → Batch review**, check the audiobook and the existing read, then choose **Use return** for each sample book and **Finish selected**. **Exports → Export approved** previews only the new audiobook. Save the CSV locally for inspection. Never upload the synthetic file. **Exit demo** returns to the saved library. Demo exports are real files, but demo decisions live only in memory.
 
+## Recommendations
+
+Open **Recommendations** to see up to five unread picks from your Goodreads to-read shelf and local book list. Each pick shows its source and the read that helped it rank. Use **Import local book list** with a CSV containing title and author. Optional ISBN, series, subjects and format columns help identify editions and match related books. Saved covers appear automatically. **Add cover** lets you choose local artwork for an illustrated placeholder. Dismiss and restore picks on the same screen. Ranking and cover storage work offline.
+
 ## Your library
 
 1. Sign in yourself in your default browser. Library Relay does not receive passwords, cookies or session data. [Export your Goodreads library](https://www.goodreads.com/review/import) and use **Import → Import Goodreads**. Reimport a complete snapshot after any changes. To prevent accidental duplicates, replacement snapshots missing any previously known ID are rejected. If Goodreads has deleted or merged an entry, preserve a backup and investigate before resetting.

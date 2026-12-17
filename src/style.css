@@ -1097,3 +1097,32 @@ dialog h2:focus {
 .yearTable tfoot {
   border-top: 2px solid var(--pine);
 }
+
+.recToolbar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .6rem 1rem;
+  margin: .5rem 0 1.5rem;
+}
+.recToolbar details { max-width: 24rem; color: var(--muted); font-size: .87rem; }
+.recShelf { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 0 2rem; }
+.recPick {
+  display: grid;
+  grid-template-columns: clamp(76px, 10vw, 114px) minmax(0, 1fr);
+  align-content: start;
+  gap: 1.1rem;
+  padding: 1.45rem 0;
+  border-top: 1px solid var(--line);
+}
+.recArt .largeCover { width: 100%; height: auto; aspect-ratio: 2 / 3; }
+.recArt .jacket { display: flex; }
+.recArt { align-self: start; }
+.recCopy { overflow-wrap: anywhere; }
+.recCopy small { color: var(--muted); font-size: .77rem; }
+.recCopy h2 { margin: .25rem 0 .12rem; font: 600 clamp(1.25rem, 2vw, 1.65rem)/1.1 var(--serif); }
+.recAuthor { margin: 0; color: var(--ink); }
+.recReason { margin: .7rem 0; font-size: .9rem; color: var(--muted); }
+.recCopy .actions { gap: .9rem; }
+.recCopy .link { padding: .25rem 0; font-size: .83rem; }
