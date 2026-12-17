@@ -1,5 +1,10 @@
 # Library Relay release notes
 
+## 0.4.3 · Build 8
+
+- **Library catalog links.** Open the Indianapolis Public Library catalog from a Recommendation card to check availability. Each card shows whether it opens a catalog record, searches by ISBN, or searches by title and author across formats. Recommendations still work offline.
+- **Local upgrade.** Requires Apple silicon and macOS 13 or later. Follow the [installation and recovery instructions](README.md). The build uses ad hoc signing.
+
 ## 0.4.2 · Build 7
 
 - **About Library Relay.** Open the About window from the Library Relay menu bar icon to see the mascot, installed version and build, and credits.
