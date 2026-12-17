@@ -32,6 +32,7 @@ const sections = [
   "Exports",
   "Settings",
   "Reports",
+  "Recommendations",
 ];
 const paths = [
   "M3 4h7v7H3z M14 4h7v7h-7z M3 15h7v6H3z M14 15h7v6h-7z",
@@ -41,6 +42,7 @@ const paths = [
   "M12 16V2 M7 7l5-5 5 5 M4 12v9h16v-9",
   "M3 6h18 M3 12h18 M3 18h18 M7 3v6 M16 9v6 M9 15v6",
   "M3 3v18h18 M7 17v-5 M12 17V8 M17 17V4",
+  "M12 3l3 6 6 1-4.5 4.5 1 6.5-5.5-3-5.5 3 1-6.5L3 10l6-1z",
 ];
 const icon = (d: string) =>
   '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="' +
@@ -347,7 +349,11 @@ async function reloadCovers() {
     covers = JSON.parse(
       (await bridge(
         "covers",
-        JSON.stringify([...new Set(state.loans.map((l) => l.work))]),
+        JSON.stringify([...new Set([
+          ...state.loans.map((l) => l.work),
+          ...state.candidates.map((l) => l.work),
+          ...state.books.filter((b) => b["Exclusive Shelf"] === "to-read").map((b) => shelfCandidate(b).work),
+        ])]),
       )) || "{}",
     );
 }
@@ -706,6 +712,32 @@ function settings() {
  <details class="panel"><summary>Classification rules (${state.rules.length})</summary><p>Open a book to preview a rule. Your individual decisions take priority.</p>${state.rules.map((r, i) => "<p>" + r.field + " · " + esc(r.value) + " → " + r.bucket + " " + btn("remove:" + i, "Remove") + "</p>").join("")}</details>
  ${googleSettings()}<details class="panel" ${state.failures ? "open" : ""}><summary>Data &amp; recovery</summary><p>Exports may contain personal data. Save them in a private local folder.</p><div class="actions">${btn("all", "All records · JSON")}${btn("new", "Latest new loans · CSV")}${btn("allcsv", "All loans · CSV")}${btn("reset", "Reset local library", "danger")}</div><h3>Recent errors</h3>${state.errors.map((e) => "<p>" + esc(e) + "</p>").join("") || "<p>No errors logged.</p>"}</details>`;
 }
+let candidatePreview: ReturnType<typeof previewCandidates> | undefined;
+let visiblePicks: Loan[] = [];
+function recommendationScreen() {
+  const result = recommendations(state);
+  visiblePicks = result.picks.map((pick) => pick.book);
+  const dismissed = state.dismissed || [];
+  return `<div class="recToolbar"><div class="actions">${btn("candidateFile", "Import local book list", "primary")}${btn("evaluatePicks", "Check ranking", "link")}</div>
+  <details><summary>Book list format</summary><p>Use a CSV with title and author. Optional columns include ISBN, series, subjects and format.</p></details></div>
+  ${result.picks.length ? `<div class="recShelf">${result.picks.map(({ book, reason, source }, index) => `
+    <article class="recPick">
+      <div class="recArt">${coverArt(book, true)}</div>
+      <div class="recCopy"><small>${esc(source)}</small><h2>${esc(book.title)}</h2><p class="recAuthor">${esc(book.author)}</p>
+      <p class="recReason">${esc(reason)}</p>
+      <div class="actions">${!demo ? btn("pickCover:" + index, covers[book.work] ? "Replace cover" : "Add cover", "link") : ""}${btn("dismissPick:" + index, "Dismiss", "link")}</div></div>
+    </article>`).join("")}</div>` : `<section class="panel"><h2>No picks yet</h2><p>${!result.eligible ? "Add unread books from your Goodreads to-read shelf or import a local book list." : !result.signals ? "Mark a personal read as Finished or import your Goodreads ratings." : "Add more unread books or rate a finished book to find a match."}</p></section>`}
+  ${
+    dismissed.length
+      ? `<section class="panel"><h2>Dismissed picks</h2>${dismissed
+          .map((key, index) => {
+            const [title, author] = JSON.parse(key);
+            return `<p>${esc(title)} · ${esc(author)} ${btn("restorePick:" + index, "Restore")}</p>`;
+          })
+          .join("")}</section>`
+      : ""
+  }`;
+}
 function render() {
   const groups = state.loans.map((l) => ({ l, ...inspectLoan(state, l) }));
   const queue = groups.filter(
@@ -740,11 +772,13 @@ function render() {
    .slice(0, 3)
    .map((g) => card(g.l, batch))
    .join("")}<h2>Sources</h2>${summary}`
-     : page === 6
-       ? readingReport(state)
-       : page === 5
-         ? settings()
-         : `
+     : page === 7
+       ? recommendationScreen()
+       : page === 6
+         ? readingReport(state)
+         : page === 5
+           ? settings()
+           : `
  ${
    page === 4
      ? `<div class="panel"><h3>Goodreads handoff</h3>${batch.conflicts.size ? "<p role=alert>Conflicting ratings omitted. Use Details to set the same rating on duplicate finishes or undo one.</p>" : ""}<p>Export approved books or save another copy of a previous export. For existing books, check the shelf and reread details manually. Import a fresh snapshot to verify changes.</p><div class="actions">${btn("preview", "Export approved (" + batch.rows.length + ")", "primary")}${state.pubs.some((p) => p.source !== "manual") ? btn("repeatPreview", "Re-export titles…") : ""}${btn("gr", "Open import page")}</div>
@@ -892,6 +926,57 @@ async function act(action: string) {
     }
     if (["goodreads", "library", "add"].includes(cmd)) dialog.close();
     switch (cmd) {
+      case "evaluatePicks":
+        popup(
+          "<h2>Ranking check</h2><p>" +
+            esc(evaluateRecommendations(state)) +
+            "</p>",
+        );
+        return;
+      case "candidateFile": {
+        candidatePreview = undefined;
+        const csv = await bridge("candidateFile");
+        if (!csv) return;
+        candidatePreview = previewCandidates(state, csv);
+        const { added, duplicates, uncertain, shelfMatches } = candidatePreview;
+        popup(`<h2>Preview local book list</h2><p>${added.length} to add · ${duplicates} duplicates · ${uncertain} uncertain · ${shelfMatches} matched to Goodreads</p>
+        ${added
+          .slice(0, 5)
+          .map((book) => `<p>${esc(book.title)} · ${esc(book.author)}</p>`)
+          .join("")}
+        ${added.length ? btn("candidateApply", "Add books", "primary") : ""}`);
+        return;
+      }
+      case "candidateApply":
+        if (!dialog.open || !candidatePreview) return;
+        state.candidates = [
+          ...(state.candidates || []),
+          ...candidatePreview.added,
+        ];
+        candidatePreview = undefined;
+        message = "Book list imported";
+        break;
+      case "pickCover": {
+        const book = visiblePicks[i];
+        if (demo || !book) return;
+        const image = await bridge("localCover", JSON.stringify(queryFor(book)));
+        if (!image) return;
+        covers[book.work] = image;
+        render();
+        get('[data-action="pickCover:' + i + '"]').focus();
+        return;
+      }
+      case "dismissPick":
+        if (!visiblePicks[i]) return;
+        state.dismissed = [
+          ...new Set([...(state.dismissed || []), visiblePicks[i].work]),
+        ];
+        message = "Pick dismissed";
+        break;
+      case "restorePick":
+        state.dismissed = state.dismissed.filter((_, index) => index !== i);
+        message = "Pick restored";
+        break;
       case "imports":
         popup(
           `<h2>Bring in books</h2><p>Choose a local file or enter a return by hand.</p><div class="importList">${btn("goodreads", "Import Goodreads<small>Library export · CSV</small>")}${(!demo ? btn("historyPreview", "Import all years<small>Preview historical files</small>") : "") + btn("library", "Import returns<small>IndyPL print · PDF, CSV or JSON</small>")}${btn("add", "Add return<small>Enter one book manually</small>")}</div>`,
@@ -974,12 +1059,12 @@ async function act(action: string) {
           ingest(s, (await bridge("demo"))!);
           snapshot(
             s,
-            "Book Id,Title,Author,Exclusive Shelf,Bookshelves\n100,A Map of Quiet Rivers,Mira Lorne,read,favorites",
+            "Book Id,Title,Author,Exclusive Shelf,Bookshelves\n100,A Map of Quiet Rivers,Mira Lorne,read,favorites\n101,The Distant Orchard,Elin Tarrow,to-read,\n102,River Almanac,Mira Lorne,to-read,",
           );
           state = s;
           demo = true;
         } else {
-          state = JSON.parse((await bridge("load")) || "null") || fresh();
+          state = restoreState(await bridge("load"));
           demo = false;
         }
         page = 0;
@@ -1410,6 +1495,14 @@ async function act(action: string) {
       : -1;
     dialog.close();
     render();
+    if (cmd === "dismissPick" || cmd === "restorePick") {
+      const following = document.querySelector<HTMLButtonElement>(
+        cmd === "dismissPick"
+          ? '[data-action^="dismissPick:"]'
+          : '[data-action^="restorePick:"]',
+      );
+      (following || get('[data-action="candidateFile"]')).focus();
+    }
     if (cmd === "search") get("#filter").focus();
     if (cmd === "page") get("nav .active").focus({ preventScroll: true });
     if (rowIndex >= 0) {
@@ -1433,17 +1526,19 @@ async function act(action: string) {
       state.failures++;
     }
     const error =
-      cmd === "historyPreview"
-        ? "Choose up to 50 history PDFs or one CSV or JSON file. Check the layout and try again."
-        : cmd === "folder"
-          ? "Choose a folder with valid Borrowing History or IndyPL PDFs. Check file access and PDF layout."
-          : cmd === "goodreads"
-            ? "Check the Goodreads CSV. Snapshots missing previous Book IDs are blocked to avoid duplicates."
-            : ["library", "goodreads", "auto", "sync"].includes(cmd)
-              ? "Check the file format, dates, access and page completeness. No records imported."
-              : cmd === "export"
-                ? "Check the destination and storage. Inspect any saved CSV before retrying."
-                : "Local operation failed. Check file permissions and storage.";
+      cmd === "candidateFile"
+        ? "Check the CSV file. Each row needs a title and an author."
+        : cmd === "historyPreview"
+          ? "Choose up to 50 history PDFs or one CSV or JSON file. Check the layout and try again."
+          : cmd === "folder"
+            ? "Choose a folder with valid Borrowing History or IndyPL PDFs. Check file access and PDF layout."
+            : cmd === "goodreads"
+              ? "Check the Goodreads CSV. Snapshots missing previous Book IDs are blocked to avoid duplicates."
+              : ["library", "goodreads", "auto", "sync"].includes(cmd)
+                ? "Check the file format, dates, access and page completeness. No records imported."
+                : cmd === "export"
+                  ? "Check the destination and storage. Inspect any saved CSV before retrying."
+                  : "Local operation failed. Check file permissions and storage.";
     state.errors.unshift(stamp(Date.now()) + " · " + error);
     state.errors.length = Math.min(20, state.errors.length);
     try {
@@ -1478,7 +1573,7 @@ async function tick() {
 }
 async function boot() {
   const raw = await bridge("load");
-  if (raw) state = JSON.parse(raw);
+  state = restoreState(raw);
   if (state.version !== 1) throw Error();
   await reloadCovers();
   googleEnabled = (await bridge("googleStatus")) === "on";

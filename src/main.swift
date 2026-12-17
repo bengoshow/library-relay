@@ -363,13 +363,14 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
         return
       case "load": out = try stored("state")
       case "demo": out = try readFile(Bundle.main.url(forResource: "demo", withExtension: "json")!)
-      case "library", "historyFiles", "goodreads":
+      case "library", "historyFiles", "goodreads", "candidateFile":
+        let returns = op == "library" || op == "historyFiles"
         let panel = NSOpenPanel()
         panel.allowedContentTypes =
-          op != "goodreads" ? [.pdf, .json, .commaSeparatedText] : [.commaSeparatedText]
-        panel.allowsMultipleSelection = op != "goodreads"
+          returns ? [.pdf, .json, .commaSeparatedText] : [.commaSeparatedText]
+        panel.allowsMultipleSelection = returns
         if panel.runModal() == .OK, let file = panel.url {
-          if op != "goodreads" {
+          if returns {
             out = try returnsInput(panel.urls)
             if op == "library" { pending = panel.urls }
           } else {
