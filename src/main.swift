@@ -226,6 +226,9 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     item.menu!.addItem(withTitle: "Open Library Relay", action: #selector(show), keyEquivalent: "")
       .target = self
     item.menu!.addItem(
+      withTitle: "About Library Relay…", action: #selector(showAbout), keyEquivalent: ""
+    ).target = self
+    item.menu!.addItem(
       withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
     window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 1150, height: 780),
@@ -251,6 +254,19 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
   @objc func show() {
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
+  }
+  @objc private func showAbout() {
+    var credits = "Made with love and robots by Ben Goshow"
+    if let notice = Bundle.main.url(forResource: "PapaParse-License", withExtension: "txt"),
+      let license = try? String(contentsOf: notice, encoding: .utf8)
+    {
+      credits += "\n\nPapa Parse\n\n" + license
+    }
+    NSApp.activate(ignoringOtherApps: true)
+    NSApp.orderFrontStandardAboutPanel(options: [
+      .credits: NSAttributedString(
+        string: credits, attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)])
+    ])
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
