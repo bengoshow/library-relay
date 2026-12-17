@@ -68,7 +68,11 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
         await loaded;
         return saved;
       }
-      if (op === "covers") return JSON.stringify(images);
+      if (op === "covers") {
+        return JSON.stringify(Object.fromEntries(
+          JSON.parse(value).filter((key) => images[key]).map((key) => [key, images[key]])
+        ));
+      }
       if (op === "reset") for (const k in images) delete images[k];
       if (op === "lookupCover" || op === "localCover") {
         const q = JSON.parse(value);
@@ -85,6 +89,8 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
       if (op === "changed") return "yes";
       if (op === "goodreads") return gr;
       if (op === "library" || op === "sync") return file;
+      if (op === "candidateFile")
+        return "title,author\nAutumn Constellations,Elin Tarrow\nAutumn Constellations,Elin Tarrow";
       if (op === "demo") return data;
       if (op === "csv") out = value;
       if (
@@ -135,6 +141,38 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await page.waitForSelector("h1");
     assert.match(await text(), /From returns/);
     await shot("welcome");
+    await click("page:7");
+    assert.match(await text(), /No picks yet/);
+    await click("page:0");
+    await click("demo");
+    await click("page:1");
+    await click("review:0");
+    await star(0, 5).click();
+    await click("choose:0:0");
+    await click("page:7");
+    assert.match(await text(), /The Distant Orchard/);
+    assert.ok(await page.locator(".recPick .recArt .jacket").count());
+    for (const width of [1150, 350]) {
+      await page.setViewportSize({ width, height: 780 });
+      assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+      await shot("recommendations-" + width);
+    }
+    await page.setViewportSize({ width: 1150, height: 780 });
+    assert.match(await text(), /The Orchard Beyond Mars/);
+    await click("candidateFile");
+    assert.match(await page.locator("dialog").innerText(), /1 to add · 1 duplicates/);
+    await click("candidateApply");
+    assert.match(await text(), /Autumn Constellations/);
+    await click("candidateFile");
+    assert.match(await page.locator("dialog").innerText(), /0 to add/);
+    await click("close");
+    await page.locator('[data-action="dismissPick:0"]').press("Enter");
+    await page.waitForSelector('[data-action="restorePick:0"]');
+    await page.locator('[data-action="restorePick:0"]').press("Enter");
+    await page.waitForSelector('[data-action="restorePick:0"]', {state: "detached"});
+    await click("evaluatePicks");
+    await click("close");
+    await click("demo");
     await click("goodreads");
     await click("library");
     await click("sync");
@@ -142,7 +180,7 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     for (const width of [1150, 350]) {
       await page.setViewportSize({ width, height: 780 });
-      for (const i of [0, 2, 3, 4, 5, 1]) {
+      for (const i of [0, 2, 3, 4, 5, 7, 1]) {
         await click("page:" + i);
         assert.ok(
           await page.evaluate(() => document.body.scrollWidth <= innerWidth),
@@ -599,6 +637,20 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     );
     await page.locator(".yearTable").first().scrollIntoViewIfNeeded();
     await shot("comparison-narrow");
+    const library = JSON.parse(saved);
+    library.books = [
+      { Title: "Spring Rain", Author: "Lena Vale", "Book Id": "901", "Exclusive Shelf": "read", "My Rating": "5" },
+      { Title: "Autumn Leaves", Author: "Lena Vale", "Book Id": "902", "Exclusive Shelf": "to-read" },
+    ];
+    saved = JSON.stringify(library);
+    await page.reload();
+    await click("page:7");
+    await click("pickCover:0");
+    const jacket = page.getByRole("img", {name: "Cover of Autumn Leaves", exact: true});
+    assert.equal(await jacket.getAttribute("src"), "data:image/jpeg;base64," + localImage);
+    await page.reload();
+    await click("page:7");
+    assert.equal(await jacket.getAttribute("src"), "data:image/jpeg;base64," + localImage);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

@@ -46,6 +46,8 @@ function fresh() {
     notify: false,
     loans: [] as Loan[],
     books: [] as Row[],
+    candidates: [] as Loan[],
+    dismissed: [] as string[],
     decisions: {} as Record<string, Decision>,
     juniorFilters: undefined as string[] | undefined,
     rules: [] as Rule[],
@@ -64,6 +66,12 @@ function fresh() {
   };
 }
 type State = ReturnType<typeof fresh>;
+function restoreState(raw?: string | null): State {
+  if (!raw) return fresh();
+  const saved = JSON.parse(raw);
+  if (saved?.version !== 1) throw Error("version");
+  return { ...fresh(), ...saved };
+}
 const norm = (x: string) =>
   x
     .normalize("NFKD")

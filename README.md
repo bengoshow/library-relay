@@ -6,6 +6,10 @@ Open **build/Library Relay.app** on this Mac. The menu bar book opens the window
 
 On an empty loan list, use **Try sample library**. In **Review → Batch review**, check the audiobook and the existing read, then choose **Use return** for each sample book and **Finish selected**. **Exports → Export approved** previews only the new audiobook. Save the CSV locally for inspection. Never upload the synthetic file. **Exit demo** returns to the saved library. Demo exports are real files, but demo decisions live only in memory.
 
+## Recommendations
+
+Open **Recommendations** to see up to five unread picks from your Goodreads to-read shelf and local book list. Each pick shows its source and the read that helped it rank. Use **Import local book list** with a CSV containing title and author. Optional ISBN, series, subjects and format columns help identify editions and match related books. Saved covers appear automatically. **Add cover** lets you choose local artwork for an illustrated placeholder. Dismiss and restore picks on the same screen. Ranking and cover storage work offline.
+
 ## Your library
 
 1. Sign in yourself in your default browser. Library Relay does not receive passwords, cookies or session data. [Export your Goodreads library](https://www.goodreads.com/review/import) and use **Import → Import Goodreads**. Reimport a complete snapshot after any changes. To prevent accidental duplicates, replacement snapshots missing any previously known ID are rejected. If Goodreads has deleted or merged an entry, preserve a backup and investigate before resetting.
@@ -56,6 +60,6 @@ IndyPL print imports and CSV/JSON callNumber values distinguish J GN, J FIC and 
 
 Older imports with detailed juvenile audience labels work immediately. For missing category information, import a classified copy with the same loan keys and a cutoff covering the original dates. Keep every row. Importing a subset leaves older loans in place.
 
-## Install 0.3.0 on Apple silicon
+## Install 0.4.0 on Apple silicon
 
-This update adds persistent Junior filters. Quit Library Relay with Command-Q. From the repository root on macOS 13 or newer, run `npm ci` and then `bash install-mac.sh`. The installer builds and verifies build 4, backs up your app and local data under `~/Library/Application Support/Library Relay Backups`, then installs to /Applications. If permissions require Finder, drag the revealed app into Applications. Keep backups private.
+This update combines persistent Junior filters and offline Recommendations. See [release notes](RELEASE_NOTES.md). Quit Library Relay with Command-Q. From the repository root on macOS 13 or newer, run `npm ci` and then `bash install-mac.sh`. The installer builds and verifies build 5, backs up your app and local data under `~/Library/Application Support/Library Relay Backups`, then installs to /Applications. If permissions require Finder, drag the revealed app into Applications. Keep backups private.

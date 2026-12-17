@@ -15,16 +15,16 @@ check_quit
 if [[ -e "$dest" ]]; then
   [[ ! -L "$dest" && $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$dest/Contents/Info.plist") == "$bundle" ]] || fail "Unexpected existing app. Stopping."
   old=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$dest/Contents/Info.plist")
-  [[ "$old" =~ ^[0-9]+$ && "$old" -le 4 ]] || fail "A newer or unrecognized version is installed."
+  [[ "$old" =~ ^[0-9]+$ && "$old" -le 5 ]] || fail "A newer or unrecognized version is installed."
 fi
-echo "Building Library Relay 0.3.0…"
+echo "Building Library Relay 0.4.0…"
 bash package.sh
 app="$PWD/build/Library Relay.app"
 verify() {
   codesign --verify --deep --strict "$1" &&
   [[ -x "$1/Contents/MacOS/Relay" ]] &&
-  [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist") == 0.3.0 ]] &&
-  [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$1/Contents/Info.plist") == 4 ]]
+  [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Contents/Info.plist") == 0.4.0 ]] &&
+  [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$1/Contents/Info.plist") == 5 ]]
 }
 verify "$app" || fail "Build verification failed."
 check_quit
@@ -54,5 +54,5 @@ if [[ -d "$stage/Previous.app" ]]; then
   mv "$stage/Previous.app" "$HOME/.Trash/Library Relay-$(basename "$stage").app" || echo "Prior copy retained in $stage"
 fi
 rmdir "$stage" 2>/dev/null || true
-echo "Installed Library Relay 0.3.0 in Applications."
+echo "Installed Library Relay 0.4.0 in Applications."
 open "$dest"
