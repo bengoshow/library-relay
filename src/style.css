@@ -1171,3 +1171,41 @@ dialog h2:focus {
 .juniorRow details[open] { width: 100%; }
 .juniorRow details div { max-height: 180px; overflow: auto; }
 .juniorRow details p { margin: 4px 0; }
+
+.practiceGuide {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+  background: #fcf5e7;
+}
+.practiceGuide img {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+.practiceGuide .eyebrow {
+  margin: 0 0 6px;
+}
+.practiceGuide h2 {
+  scroll-margin-top: 24px;
+}
+.practiceGuide .actions {
+  margin-bottom: 0;
+}
+@media (max-width: 550px) {
+  .practiceGuide {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .practiceGuide img {
+    width: 76px;
+  }
+}
+.practiceTarget {
+  outline: 2px solid #97601c;
+  outline-offset: 3px;
+}
+.practiceTarget:focus-visible {
+  outline: 3px solid #b65f20;
+}

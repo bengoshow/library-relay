@@ -21,7 +21,8 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     let saved = "",
       out = "",
       file = data,
-      fail = false;
+      fail = false,
+      sampleUnavailable = false;
     const [localImage, remoteImage] = await page.evaluate(() =>
       ["#374665", "#953e34"].map((color) => {
         const canvas = document.createElement("canvas");
@@ -91,7 +92,10 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
       if (op === "library" || op === "sync") return file;
       if (op === "candidateFile")
         return "title,author\nAutumn Constellations,Elin Tarrow\nAutumn Constellations,Elin Tarrow";
-      if (op === "demo") return data;
+      if (op === "demo") {
+        if (sampleUnavailable) throw Error("Missing sample data");
+        return data;
+      }
       if (op === "csv") out = value;
       if (
         ["save", "attach", "reset", "watch", "checked", "detach"].includes(op)
@@ -141,6 +145,46 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await page.waitForSelector("h1");
     assert.match(await text(), /From returns/);
     await shot("welcome");
+    await click("page:4");
+    await page.setViewportSize({ width: 350, height: 780 });
+    sampleUnavailable = true;
+    await click("practiceStart");
+    assert.match(await text(), /practice books could not be loaded/);
+    assert.equal(saved, "");
+    sampleUnavailable = false;
+    await page.locator('[data-action="practiceStart"]').press("Enter");
+    await page.waitForSelector("#practice-heading:focus");
+    assert.match(await text(), /Finish both sample books/);
+    assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+    await click("review:0");
+    await star(0, 5).press("Space");
+    await page.locator('[data-use-date="Return"]').press("Enter");
+    await click("choose:0:0");
+    await click("review:1");
+    await click("choose:1:0");
+    await click("page:4");
+    await click("preview");
+    const practiceManifest = await page.locator("dialog").innerText();
+    assert.match(practiceManifest, /The Orchard Beyond Mars.*My Rating: 5/s);
+    assert.doesNotMatch(practiceManifest, /A Map of Quiet Rivers/);
+    assert.doesNotMatch(practiceManifest, /Save CSV/);
+    await click("export");
+    await click("practiceAnswer:isbn");
+    assert.match(await text(), /missing ISBN alone does not exclude/);
+    await click("practiceAnswer:matched");
+    await click("review:1");
+    await click("manual:1");
+    await click("practiceSnapshot:mismatch");
+    assert.match(await text(), /Try a matching snapshot/);
+    assert.match(await page.locator(".book").filter({ hasText: "The Orchard Beyond Mars" }).innerText(), /Submitted/);
+    await click("practiceSnapshot:match");
+    assert.match(await text(), /Both sample books verified/);
+    assert.equal(await page.locator(".book .tag").filter({ hasText: "Verified" }).count(), 2);
+    await click("practiceExit");
+    assert.match(await text(), /Nothing on this shelf yet/);
+    assert.equal(saved, "");
+    assert.equal(out, "");
+    await page.setViewportSize({ width: 1150, height: 780 });
     await click("page:7");
     assert.match(await text(), /No picks yet/);
     await click("page:0");

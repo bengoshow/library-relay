@@ -93,6 +93,92 @@ let state = fresh(),
   startup = false,
   filter = "",
   timer = 0;
+const sampleGoodreads = [
+  "Book Id,Title,Author,Exclusive Shelf,Bookshelves",
+  "100,A Map of Quiet Rivers,Mira Lorne,read,favorites",
+  "101,The Distant Orchard,Elin Tarrow,to-read,",
+  "102,River Almanac,Mira Lorne,to-read,",
+].join("\n");
+const practiceNew = "The Orchard Beyond Mars";
+const practiceExisting = "A Map of Quiet Rivers";
+
+let practice: {
+  previous: { state: State; demo: boolean; page: number; filter: string };
+  explained: boolean;
+} | undefined;
+
+async function sampleLibrary() {
+  const sample = fresh();
+  ingest(sample, (await bridge("demo"))!);
+  snapshot(sample, sampleGoodreads);
+  return sample;
+}
+
+function practiceHint() {
+  if (!practice) return "";
+  const pending = state.loans.find((loan) => !inspectLoan(state, loan).approved);
+  const exported = state.pubs.find((p) => p.source === "csv");
+  const manual = state.pubs.find((p) => p.source === "manual");
+  let title: string, text: string, action = "";
+  if (pending && (!exported || !manual)) {
+    title = "Finish both sample books";
+    text = pending.title === practiceNew
+      ? 'Open <strong>The Orchard Beyond Mars</strong> in Review. Try the stars and date controls, then choose <strong>Finished</strong>.'
+      : 'Open <strong>A Map of Quiet Rivers</strong> in Review. Notice its Goodreads match, then choose <strong>Finished</strong>.';
+  } else if (!exported) {
+    title = "Two finished books, one export row";
+    text = 'In <strong>Exports</strong>, choose <strong>Export approved (1)</strong>. Check the title, date, rating, and shelf in the manifest before simulating the submission.';
+  } else if (!practice.explained) {
+    title = "Where did A Map of Quiet Rivers go?";
+    text = 'Look at its card below. Why does it use the <strong>Shelf checklist</strong>?';
+    action = btn("practiceAnswer:matched", "It already matches a Goodreads book") +
+      btn("practiceAnswer:isbn", "It has no ISBN");
+  } else if (!manual) {
+    title = "Follow the existing book";
+    text = 'A match calls for a manual update or reread. Open <strong>Details</strong> for <strong>A Map of Quiet Rivers</strong> and choose <strong>Record manual submission</strong> to practice the local step after a Goodreads edit.';
+  } else if ([exported, manual].every((p) => p.stage === "Verified")) {
+    title = "Both sample books verified";
+    text = 'The fresh snapshot agrees with the read shelf and any requested date, rating, and yearly shelf. You can find those checks in <strong>Details</strong>.';
+    action = btn("practiceExit", "Finish walkthrough", "primary");
+  } else if (state.books.some((b) => b.Title === practiceNew)) {
+    title = "Try a matching snapshot";
+    text = 'The first snapshot still had the audiobook on <strong>to-read</strong>, so its submission stayed unverified. Import a sample snapshot that shows both books as read.';
+    action = btn("practiceSnapshot:match", "Import matching sample snapshot", "primary");
+  } else {
+    title = "Check a fresh Goodreads snapshot";
+    text = 'Try a sample snapshot in which the audiobook still appears on <strong>to-read</strong>. Will Relay verify the submission?';
+    action = btn("practiceSnapshot:mismatch", "Import sample snapshot", "primary");
+  }
+  return `<section class="panel practiceGuide" aria-labelledby="practice-heading">
+    <img src="guide-exports.jpg" alt="" width="104" height="104">
+    <div><p class="eyebrow">Goodreads walkthrough · Sample library</p>
+    <h2 id="practice-heading" tabindex="-1">${title}</h2><p>${text}</p>
+    ${action ? '<div class="actions">' + action + '</div>' : ''}
+    </div></section>`;
+}
+
+function importPracticeSnapshot(matching: boolean) {
+  const rows = readCSV(sampleGoodreads);
+  for (const p of state.pubs) {
+    const loan = state.loans.find((item) => item.key === p.key)!;
+    const previous = rows.find((row) => row.Title === loan.title);
+    const row: Row = {
+      ...previous,
+      "Book Id": previous?.["Book Id"] || "103",
+      ...exportRow(loan, p),
+    };
+    if (!matching && loan.title === practiceNew) {
+      row["Exclusive Shelf"] = "to-read";
+      row.Bookshelves = "";
+    }
+    if (previous) Object.assign(previous, row);
+    else rows.push(row);
+  }
+  snapshot(state, Papa.unparse(rows, {
+    columns: ["Book Id", "Title", "Author", "Exclusive Shelf", "Bookshelves", "My Rating", "Date Read", "ISBN"],
+  }));
+}
+
 function notice(message: string) {
   clearTimeout(timer);
   get("[role=status]").textContent = message;
@@ -827,16 +913,18 @@ function render() {
   );
   const batch = plan(state);
   const savedArt = list.filter((g) => covers[g.l.work]).length;
-  const controls =
-    btn(
+  const controls = practice
+    ? btn("practiceStart", "Start over", "link") + btn("practiceExit", "Exit walkthrough")
+    : btn(
       "imports",
       icon("M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6") + "Import",
       "import",
     ) + (demo ? btn("demo", "Exit demo", "primary") : "");
   const summary = `<div class="sources"><section><div class="row"><h3>IndyPL</h3>${btn("indy", "Open borrowing history", "link")}</div><p>${state.folder ? "Watching IndyPL PDFs" : state.source ? "Local file connected" : demo ? "Sample returns" : "Import printed PDFs, CSV or JSON"} · ${groups.length} loans</p><small>Last check ${stamp(state.last)} · Next ${stamp(due(state))}</small></section><section><div class="row"><h3>Goodreads</h3>${btn("gr", "Open import / export", "link")}</div><p>${state.books.length} books · ${state.snapshot ? "Snapshot " + stamp(state.snapshot) : "Awaiting CSV"}</p>${state.snapshot ? ["read", "to-read", "currently-reading"].map((s) => '<span class="tag">' + state.books.filter((b) => b["Exclusive Shelf"] === s).length + " " + s + "</span> ").join("") : ""}</section></div>`;
   get("#app").innerHTML =
-    `<aside><div class="brand">${'<svg aria-hidden="true" viewBox="0 0 40 40"><rect x="3" y="10" width="8" height="26" rx="2" fill="#c95436"/><rect x="13" y="4" width="9" height="32" rx="2" fill="#226050"/><path d="M23 12l8-3 8 24-8 3Z" fill="#eba530"/><path d="M5 16h4m6 13h5m-5 3h5m8-15 3-1" stroke="white" stroke-width="2"/></svg>'}Library Relay</div><nav>${sections.map((s, i) => btn("page:" + i, icon(paths[i]) + s + (i === 1 ? "<b>" + queue.length + "</b>" : ""), page === i ? "active" : "").replace("<button ", page === i ? '<button aria-current="page" ' : "<button ")).join("")}</nav><small>● &nbsp; ${demo ? "Demo · in memory" : "Stored on this Mac"}</small>${btn("sync", icon("M4 11a8 8 0 1 1 1 6M4 4v7h7"), "link").replace("</button>", "Sync now</button>")}</aside>
+    `<aside><div class="brand">${'<svg aria-hidden="true" viewBox="0 0 40 40"><rect x="3" y="10" width="8" height="26" rx="2" fill="#c95436"/><rect x="13" y="4" width="9" height="32" rx="2" fill="#226050"/><path d="M23 12l8-3 8 24-8 3Z" fill="#eba530"/><path d="M5 16h4m6 13h5m-5 3h5m8-15 3-1" stroke="white" stroke-width="2"/></svg>'}Library Relay</div><nav>${sections.map((s, i) => practice && i !== 1 && i !== 4 ? "" : btn("page:" + i, icon(paths[i]) + s + (i === 1 ? "<b>" + queue.length + "</b>" : ""), page === i ? "active" : "").replace("<button ", page === i ? '<button aria-current="page" ' : "<button ")).join("")}</nav><small>● &nbsp; ${demo ? "Demo · in memory" : "Stored on this Mac"}</small>${practice ? "" : btn("sync", icon("M4 11a8 8 0 1 1 1 6M4 4v7h7"), "link").replace("</button>", "Sync now</button>")}</aside>
  <main><header><div>${demo ? '<div class="eyebrow">Sample library · unsaved</div>' : ""}<h1>${sections[page]}</h1></div><div class="actions">${controls}</div></header>
+ ${practiceHint()}
  ${state.failures ? '<p class="tag warn">Check failed. Last successful import preserved. See Settings.</p>' : ""}
  ${
    page === 0
@@ -855,17 +943,29 @@ function render() {
            : `
  ${
    page === 4
-     ? `<div class="panel"><h3>Goodreads handoff</h3>${batch.conflicts.size ? "<p role=alert>Conflicting ratings omitted. Use Details to set the same rating on duplicate finishes or undo one.</p>" : ""}<p>Export approved books or save another copy of a previous export. For existing books, check the shelf and reread details manually. Import a fresh snapshot to verify changes.</p><div class="actions">${btn("preview", "Export approved (" + batch.rows.length + ")", "primary")}${state.pubs.some((p) => p.source !== "manual") ? btn("repeatPreview", "Re-export titles…") : ""}${btn("gr", "Open import page")}</div>
- ${exportGuide}
- <details><summary>Yearly shelf</summary><label>Yearly shelf URL verified by you <input type="url" id="link" placeholder="Paste your Goodreads shelf URL" value="${esc(state.link)}"></label>${btn("link", "Save verified link")}${state.link ? btn("shelf", "Open Goodreads shelf") + btn("copy", "Copy link") : ""}</details></div>`
+     ? `<div class="panel"><h3>Goodreads handoff</h3>${batch.conflicts.size ? "<p role=alert>Conflicting ratings omitted. Use Details to set the same rating on duplicate finishes or undo one.</p>" : ""}<p>Export approved books or save another copy of a previous export. For existing books, check the shelf and reread details manually. Import a fresh snapshot to verify changes.</p><div class="actions">${btn("preview", "Export approved (" + batch.rows.length + ")", "primary")}${!practice && state.pubs.some((p) => p.source !== "manual") ? btn("repeatPreview", "Re-export titles…") : ""}${practice ? "" : btn("gr", "Open import page") + btn("practiceStart", "Practice with sample books")}</div>
+ ${practice ? "" : exportGuide + `<details><summary>Yearly shelf</summary><label>Yearly shelf URL verified by you <input type="url" id="link" placeholder="Paste your Goodreads shelf URL" value="${esc(state.link)}"></label>${btn("link", "Save verified link")}${state.link ? btn("shelf", "Open Goodreads shelf") + btn("copy", "Copy link") : ""}</details>`}</div>`
      : ""
  }
  <div class="toolbar"><div class="search"><input type="search" id="filter" aria-label="Search title or author" placeholder="Search title or author" value="${esc(filter)}"><button aria-label="Search" data-action="search">${icon("M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0")}</button></div>
  ${page === 1 && !demo ? btn("covers", icon("M3 4h18v16H3z M3 16l5-5 5 5 3-3 5 5 M14 9h2") + "Find covers") : ""}
- ${page === 1 || page === 2 ? btn("juniorOpen", "Junior filters") : ""} ${page === 1 ? btn("batch", "Batch review", "primary") : ""}</div>
+ ${!practice && (page === 1 || page === 2) ? btn("juniorOpen", "Junior filters") : ""} ${page === 1 ? btn("batch", "Batch review", "primary") : ""}</div>
  <div class="listMeta">${list.length} ${page === 4 ? "finished" : list.length === 1 ? "loan" : "loans"}${page === 1 && !demo ? " · " + savedArt + (savedArt === 1 ? " cover" : " covers") + " saved locally" : ""}</div>
  ${list.map((g) => card(g.l, batch)).join("") || `<div class="empty">${art}<h2>${filter ? "No matching books" : page === 1 ? "All caught up" : "Nothing on this shelf yet"}</h2><p>${filter ? "Try a different title or author." : "Your books will appear here as you import and review them."}</p></div>`}`
  }</main>`;
+  if (practice) {
+    const pending = state.loans.findIndex((loan) => !inspectLoan(state, loan).approved);
+    let target = "";
+    if (pending >= 0) {
+      target = page === 1 ? "review:" + pending : "page:1";
+    } else if (!state.pubs.some((publication) => publication.source === "csv")) {
+      target = page === 4 ? "preview" : "page:4";
+    } else if (practice.explained && !state.pubs.some((publication) => publication.source === "manual")) {
+      const matched = state.loans.findIndex((loan) => loan.title === practiceExisting);
+      target = page === 4 ? "review:" + matched : "page:4";
+    }
+    if (target) get(`[data-action="${target}"]`)?.classList.add("practiceTarget");
+  }
   if (!demo) void bridge("count", queue.length ? String(queue.length) : "");
 }
 const choices = [
@@ -1148,15 +1248,45 @@ async function act(action: string) {
       case "search":
         filter = val("filter");
         break;
+      case "practiceStart": {
+        const sample = await sampleLibrary();
+        sample.loans = sample.loans.filter((loan) =>
+          [practiceNew, practiceExisting].includes(loan.title),
+        );
+        if (sample.loans.length !== 2) {
+          notice("The two Goodreads practice books could not be loaded.");
+          return;
+        }
+        const previous = practice?.previous ?? { state, demo, page, filter };
+        practice = { previous, explained: false };
+        state = sample;
+        demo = true;
+        page = 1;
+        filter = "";
+        break;
+      }
+      case "practiceExit":
+        if (!practice) return;
+        ({ state, demo, page, filter } = practice.previous);
+        practice = undefined;
+        break;
+      case "practiceAnswer":
+        if (!practice) return;
+        if (id !== "matched") {
+          notice("Look for the Goodreads match on the book card. A missing ISBN alone does not exclude a book.");
+          return;
+        }
+        practice.explained = true;
+        break;
+      case "practiceSnapshot":
+        if (!practice || !state.pubs.some((p) => p.source === "manual")) return;
+        importPracticeSnapshot(id === "match");
+        page = 4;
+        filter = "";
+        break;
       case "demo":
         if (!demo) {
-          const s = fresh();
-          ingest(s, (await bridge("demo"))!);
-          snapshot(
-            s,
-            "Book Id,Title,Author,Exclusive Shelf,Bookshelves\n100,A Map of Quiet Rivers,Mira Lorne,read,favorites\n101,The Distant Orchard,Elin Tarrow,to-read,\n102,River Almanac,Mira Lorne,to-read,",
-          );
-          state = s;
+          state = await sampleLibrary();
           demo = true;
         } else {
           state = restoreState(await bridge("load"));
@@ -1300,7 +1430,7 @@ async function act(action: string) {
             ...readDateValues(field, choice === "Finished"),
           };
         }
-        message = "Saved locally · Undo from History";
+        message = practice ? "Sample decision recorded." : "Saved locally · Undo from History";
         break;
       }
       case "undo":
@@ -1406,15 +1536,24 @@ async function act(action: string) {
                   "</p>",
               )
               .join("") +
-            btn("export", "Save CSV", "primary"),
+            (practice
+              ? "<p>Use the sample submission to continue to the snapshot check.</p>" +
+                btn("export", "Simulate CSV submission", "primary")
+              : btn("export", "Save CSV", "primary")),
         );
         return;
       }
       case "export": {
         const { rows, pubs } = plan(state);
-        if (!(await bridge("csv", csv(rows)))) return;
+        if (practice) {
+          if (state.loans.some((loan) => !inspectLoan(state, loan).approved)) {
+            notice("Finish both practice books before simulating the submission.");
+            return;
+          }
+          for (const p of pubs) p.stage = "Submitted";
+        } else if (!(await bridge("csv", csv(rows)))) return;
         state.pubs.push(...pubs);
-        message = "CSV saved · Not submitted";
+        message = practice ? "Sample submission recorded." : "CSV saved · Not submitted";
         break;
       }
       case "revoke":
@@ -1576,7 +1715,8 @@ async function act(action: string) {
       default:
         return;
     }
-    if (!["page", "search", "demo", "toggle"].includes(cmd)) await persist(op);
+    if (!cmd.startsWith("practice") && !["page", "search", "demo", "toggle"].includes(cmd))
+      await persist(op);
     if (op === "reset" && !demo) {
       covers = {};
       googleEnabled = false;
@@ -1608,6 +1748,9 @@ async function act(action: string) {
         get("nav .active")
       ).focus();
     }
+    if (cmd === "practiceExit") get('[data-action="practiceStart"]').focus();
+    if (practice && ["practiceStart", "practiceAnswer", "practiceSnapshot", "choose", "approve", "export", "manual"].includes(cmd))
+      get("#practice-heading").focus();
     if (message) notice(message);
     if (cmd === "auto" && state.notify && state.recent.length)
       void bridge("notify", message);
@@ -1615,6 +1758,10 @@ async function act(action: string) {
     state = before;
     demo = wasDemo;
     dialog.close();
+    if (cmd === "practiceStart") {
+      notice("The Goodreads practice books could not be loaded. Try starting the walkthrough again.");
+      return;
+    }
     const sync = ["sync", "auto"].includes(cmd) && state.source;
     if (sync) {
       state.attempt = Date.now();
