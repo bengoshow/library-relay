@@ -121,7 +121,7 @@ function practiceHint() {
   const manual = state.pubs.find((p) => p.source === "manual");
   let title: string, text: string, action = "";
   if (pending && (!exported || !manual)) {
-    title = "Finish both sample books";
+    title = pending.title === practiceNew ? "Finish both sample books" : "Review the Goodreads match";
     text = pending.title === practiceNew
       ? 'Open <strong>The Orchard Beyond Mars</strong> in Review. Try the stars and date controls, then choose <strong>Finished</strong>.'
       : 'Open <strong>A Map of Quiet Rivers</strong> in Review. Notice its Goodreads match, then choose <strong>Finished</strong>.';
@@ -152,8 +152,9 @@ function practiceHint() {
   return `<section class="panel practiceGuide" aria-labelledby="practice-heading">
     <img src="guide-exports.jpg" alt="" width="104" height="104">
     <div><p class="eyebrow">Goodreads walkthrough · Sample library</p>
-    <h2 id="practice-heading" tabindex="-1">${title}</h2><p>${text}</p>
-    ${action ? '<div class="actions">' + action + '</div>' : ''}
+    <h2 id="practice-heading" tabindex="-1" aria-describedby="practice-instruction">${title}</h2>
+    <p id="practice-instruction">${text}</p>
+    ${action ? '<div class="actions practiceActions">' + action + '</div>' : ''}
     </div></section>`;
 }
 
@@ -900,6 +901,9 @@ function recommendationScreen() {
   }`;
 }
 function render() {
+  const previousPracticeTitle = document.getElementById("practice-heading")?.textContent;
+  const previousPracticeTarget = document.querySelector("main .practiceTarget, nav .practiceTarget")
+    ?.getAttribute("data-action");
   const groups = state.loans.map((l) => ({ l, ...inspectLoan(state, l) }));
   const queue = groups.filter(
     (g) => !g.excluded && (!g.d || g.d.choice === "Defer"),
@@ -964,7 +968,17 @@ function render() {
       const matched = state.loans.findIndex((loan) => loan.title === practiceExisting);
       target = page === 4 ? "review:" + matched : "page:4";
     }
-    if (target) get(`[data-action="${target}"]`)?.classList.add("practiceTarget");
+    const guide = get(".practiceGuide");
+    const instructionsChanged = previousPracticeTitle !== get("#practice-heading").textContent;
+    guide.classList.toggle("practiceArrival", instructionsChanged);
+    // Point to a question's whole answer group so the cue does not reveal the answer.
+    const cue = target ? get(`[data-action="${target}"]`) :
+      guide.querySelector(".practiceActions .primary") || guide.querySelector(".practiceActions");
+    if (cue) {
+      cue.classList.add("practiceTarget");
+      if (instructionsChanged || cue.getAttribute("data-action") !== previousPracticeTarget)
+        cue.classList.add("practicePoint");
+    }
   }
   if (!demo) void bridge("count", queue.length ? String(queue.length) : "");
 }
@@ -1053,6 +1067,10 @@ function review(l: Loan, i: number) {
    .join(
      "",
    )}</select><select aria-label="Bucket" id="bucket">${buckets.map((k) => "<option>" + k + "</option>").join("")}</select>${btn("rule:" + i, "Preview")}</div></details>`);
+  if (practice) {
+    const action = m.book && approved ? "manual:" + i : "choose:" + i + ":0";
+    dialog.querySelector(`[data-action="${action}"]`)?.classList.add("practiceTarget", "practicePoint");
+  }
 }
 let rule: Rule;
 let selection: Loan[] = [];
@@ -1541,6 +1559,7 @@ async function act(action: string) {
                 btn("export", "Simulate CSV submission", "primary")
               : btn("export", "Save CSV", "primary")),
         );
+        if (practice) get('dialog [data-action="export"]').classList.add("practiceTarget", "practicePoint");
         return;
       }
       case "export": {

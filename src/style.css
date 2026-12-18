@@ -1209,3 +1209,47 @@ dialog h2:focus {
 .practiceTarget:focus-visible {
   outline: 3px solid #b65f20;
 }
+
+.practiceTarget {
+  position: relative;
+}
+.practiceTarget::after {
+  content: "";
+  position: absolute;
+  inset-block-start: -16px;
+  inset-inline-end: 12px;
+  width: 15px;
+  height: 17px;
+  background: #97601c;
+  clip-path: polygon(34% 0, 66% 0, 66% 46%, 100% 46%, 50% 100%, 0 46%, 34% 46%);
+  pointer-events: none;
+}
+.practiceActions.practiceTarget {
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px;
+  border-radius: 10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .practiceArrival h2 {
+    animation: practice-type-on 320ms steps(18, end);
+  }
+  .practiceArrival #practice-instruction {
+    animation: practice-instruction-in 280ms ease-out;
+  }
+  .practicePoint::after {
+    animation: practice-point 440ms ease-out 2;
+  }
+}
+@keyframes practice-type-on {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+@keyframes practice-instruction-in {
+  from { opacity: 0.35; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes practice-point {
+  from { transform: translateY(-7px); }
+  to { transform: translateY(0); }
+}
