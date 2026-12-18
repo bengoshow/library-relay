@@ -482,8 +482,8 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
         if op == "copy" {
           NSPasteboard.general.clearContents()
           NSPasteboard.general.setString(value, forType: .string)
-        } else {
-          NSWorkspace.shared.open(url)
+        } else if !NSWorkspace.shared.open(url) {
+          throw Failure.invalid
         }
       case "count": item.button?.title = String(value.prefix(5))
       case "startup": out = SMAppService.mainApp.status == .enabled ? "on" : "off"
