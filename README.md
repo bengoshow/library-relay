@@ -1,6 +1,6 @@
-# Library Relay
+# Relay
 
-Open **build/Library Relay.app** on this Mac. The menu bar book opens the window again. Closing the window leaves checks running. Quit with Command-Q.
+Open **build/Relay.app** on this Mac. The menu bar book opens the window again. Closing the window leaves checks running. Quit with Command-Q. Choose **About Relay…** from the menu bar book to meet Folio, the bookshop cat, and see the installed version and build.
 
 ## Try it in five minutes
 
@@ -12,7 +12,7 @@ Open **Recommendations** to see up to five unread picks from your Goodreads to-r
 
 ## Your library
 
-1. Sign in yourself in your default browser. Library Relay does not receive passwords, cookies or session data. [Export your Goodreads library](https://www.goodreads.com/review/import) and use **Import → Import Goodreads**. Reimport a complete snapshot after any changes. If any previous Book IDs are missing, review the totals and each missing book. Confirm a removal or accept a suggested remap for a matching edition. Cancel and download a fresh export if you think the CSV is incomplete. Your previous snapshot stays in place until you apply the replacement.
+1. Sign in yourself in your default browser. Relay does not receive passwords, cookies or session data. [Export your Goodreads library](https://www.goodreads.com/review/import) and use **Import → Import Goodreads**. Reimport a complete snapshot after any changes. If any previous Book IDs are missing, review the totals and each missing book. Confirm a removal or accept a suggested remap for a matching edition. Cancel and download a fresh export if you think the CSV is incomplete. Your previous snapshot stays in place until you apply the replacement.
 2. **Settings** sets the import cutoff, initially January 1, 2026. Return date takes priority. If absent, the cutoff uses the checkout date. An older checkout returned in the selected year may therefore be missed. Move the cutoff earlier and use Sync now to include it. Changing this date does not delete stored loans. Use **Open borrowing history** on Overview and sign in to [IndyPL](https://indypl.bibliocommons.com/v2/recentlyreturned). Do not disable history. [BiblioCommons warns this may erase records](https://help.bibliocommons.com/hc/en-us/articles/31763410454548-Borrowing-History). Digital coverage and retention are unverified.
 3. **Import → Add return** works one at a time. **Import returns** accepts one UTF-8 CSV or JSON file, or multiple text PDFs. For a spreadsheet, use the following header and ISO dates. Empty optional values are unknown. Stable loan IDs distinguish repeat events. Without an ID, the fallback is edition and checkout date, otherwise edition and return date. Indistinguishable undated loans can collapse. Use consistent input keys across files. A change in identity can require manual reconciliation.
 
@@ -34,7 +34,7 @@ Open a book to see a larger image. Expand **Cover options** and use **Add local 
 
 ### Optional Google Books covers
 
-In Review, open an uncovered book and choose **Cover options → Paste WorldCat link**. Library Relay extracts the OCLC number locally. Confirm to send that number alone to [Google Books](https://developers.google.com/books/docs/dynamic-links). It never contacts WorldCat. ISBN lookups also work without a key.
+In Review, open an uncovered book and choose **Cover options → Paste WorldCat link**. Relay extracts the OCLC number locally. Confirm to send that number alone to [Google Books](https://developers.google.com/books/docs/dynamic-links). It never contacts WorldCat. ISBN lookups also work without a key.
 
 For title and author searches, sign in to [Google Cloud](https://console.cloud.google.com/apis/library/books.googleapis.com) with a personal account. Select or create a personal project, enable Books API and open [Credentials](https://console.cloud.google.com/apis/credentials). Create an API key restricted to Books API only. Keep it in a password manager. In **Settings → Google Books covers → Enter session key**, paste it directly into the secure Mac prompt. Clear it in Settings or quit. It stays out of the web view, database and exports.
 
@@ -48,7 +48,7 @@ The app never attempts background site access. [IndyPL terms](https://indypl.bib
 
 ## Build and test
 
-Requires macOS, Xcode command line tools, Node and npm. Chrome is used only in the synthetic UI test. Tested on this Apple Silicon Mac with Node 26. Run npm ci, npm run check, npm test. Run npm run build to package separately. Launch with open "build/Library Relay.app". The ad hoc signature is for local use. For the packaged build, download the Apple Silicon ZIP from [Releases](https://github.com/bengoshow/library-relay/releases), expand it and quit the old copy before opening the new app. Requires macOS 13 or later. The app is not notarized and macOS may block it. You can also build from source using the steps above.
+Requires macOS, Xcode command line tools, Node and npm. Chrome is used only in the synthetic UI test. Tested on this Apple Silicon Mac with Node 26. Run npm ci, npm run check, npm test. Run npm run build to package separately. Launch with open "build/Relay.app". The ad hoc signature is for local use. For the packaged build, download the Apple silicon Relay ZIP from [Releases](https://github.com/bengoshow/library-relay/releases), expand it and quit the old copy before opening the new app. If you are upgrading Library Relay by hand, back up your data and move Library Relay.app out of Applications before installing Relay.app. Requires macOS 13 or later. The app is not notarized and macOS may block it. You can also build from source using the steps above.
 
 Swift hosts a nonpersistent WKWebView, PDFKit, a 30-second timer and a native file bridge. Local TypeScript handles the domain and UI. This avoids a browser server and an embedded Chromium distribution. Navigation is limited to the bundled page. The database uses a transactional versioned JSON state and separate source settings with a single-process lock. Event keys, edition keys, work keys and publication deduplication are enforced in application code. This is intended for personal-scale data. It rereads whole files and stores normalized library fields only. Export file creation and the SQLite write are separate, so check any file on disk after a crash before retrying.
 
@@ -62,7 +62,9 @@ Older imports with detailed juvenile audience labels work immediately. For missi
 
 ## Install on Apple silicon
 
-See the [release notes](RELEASE_NOTES.md). Quit Library Relay with Command-Q. From the repository root on macOS 13 or newer, run `npm ci` and then `bash install-mac.sh`. The installer builds and verifies the app, backs up your app and local data under `~/Library/Application Support/Library Relay Backups`, then installs to /Applications. If permissions require Finder, drag the revealed app into Applications. Keep backups private.
+See the [release notes](RELEASE_NOTES.md). Quit the app with Command-Q. From the repository root on macOS 13 or newer, run `npm ci` and then `bash install-mac.sh`. The installer builds and verifies Relay, backs up the previous app and local library under `~/Library/Application Support/Library Relay Backups`, then installs Relay.app in /Applications in place of Library Relay.app or an older Relay.app. If the installer asks you to use Finder, follow its on-screen steps. Keep backups private.
+
+To roll back an upgrade, quit Relay, move it out of Applications, and copy the previous app from the installer’s backup folder into Applications. If you also need to restore the library, follow the backup and restore instructions above.
 
 ## Issue workflow
 

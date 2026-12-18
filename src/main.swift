@@ -172,6 +172,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     app.run()
   }
   var window: NSWindow!
+  private var aboutWindow: NSWindow?
   var view: WKWebView!
   var item: NSStatusItem!
   var pending: [URL]?
@@ -192,7 +193,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     } catch {
       let alert = NSAlert()
       alert.messageText =
-        "Cannot open Library Relay. Check for another running copy or a storage error."
+        "Cannot open Relay. Check for another running copy or a storage error."
       alert.runModal()
       NSApp.terminate(nil)
       return
@@ -202,7 +203,11 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     menu.addItem(main)
     main.submenu = NSMenu()
     main.submenu!.addItem(
-      withTitle: "Quit Library Relay", action: #selector(NSApplication.terminate(_:)),
+      withTitle: "About Relay…", action: #selector(showAbout), keyEquivalent: ""
+    ).target = self
+    main.submenu!.addItem(.separator())
+    main.submenu!.addItem(
+      withTitle: "Quit Relay", action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q")
     let edit = NSMenuItem()
     menu.addItem(edit)
@@ -218,15 +223,15 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     NSApp.mainMenu = menu
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let mark = NSImage(named: "RelayMenuTemplate") ?? NSImage(
-      systemSymbolName: "books.vertical", accessibilityDescription: "Library Relay")
+      systemSymbolName: "books.vertical", accessibilityDescription: "Relay")
     mark?.isTemplate = true
-    mark?.accessibilityDescription = "Library Relay"
+    mark?.accessibilityDescription = "Relay"
     item.button?.image = mark
     item.menu = NSMenu()
-    item.menu!.addItem(withTitle: "Open Library Relay", action: #selector(show), keyEquivalent: "")
+    item.menu!.addItem(withTitle: "Open Relay", action: #selector(show), keyEquivalent: "")
       .target = self
     item.menu!.addItem(
-      withTitle: "About Library Relay…", action: #selector(showAbout), keyEquivalent: ""
+      withTitle: "About Relay…", action: #selector(showAbout), keyEquivalent: ""
     ).target = self
     item.menu!.addItem(
       withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
@@ -235,7 +240,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
       styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
     )
     window.minSize = NSSize(width: 350, height: 460)
-    window.title = "Library Relay " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+    window.title = "Relay " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
     window.center()
     window.isReleasedWhenClosed = false
     let config = WKWebViewConfiguration()
@@ -256,17 +261,82 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     NSApp.activate(ignoringOtherApps: true)
   }
   @objc private func showAbout() {
-    var credits = "Made with love and robots by Ben Goshow"
-    if let notice = Bundle.main.url(forResource: "PapaParse-License", withExtension: "txt"),
-      let license = try? String(contentsOf: notice, encoding: .utf8)
-    {
-      credits += "\n\nPapa Parse\n\n" + license
+    if let aboutWindow {
+      aboutWindow.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps: true)
+      return
     }
-    NSApp.activate(ignoringOtherApps: true)
-    NSApp.orderFrontStandardAboutPanel(options: [
-      .credits: NSAttributedString(
-        string: credits, attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)])
+
+    let panel = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 340, height: 300),
+      styleMask: [.titled, .closable], backing: .buffered, defer: false
+    )
+    panel.title = "About Relay"
+    panel.isReleasedWhenClosed = false
+
+    let folio = NSButton(
+      image: NSApp.applicationIconImage, target: self, action: #selector(showFolioCard(_:)))
+    folio.isBordered = false
+    folio.imageScaling = .scaleProportionallyUpOrDown
+    folio.keyEquivalent = "f"
+    folio.keyEquivalentModifierMask = [.command, .shift]
+    folio.setAccessibilityLabel("Folio, bookshop cat")
+    folio.widthAnchor.constraint(equalToConstant: 108).isActive = true
+    folio.heightAnchor.constraint(equalToConstant: 108).isActive = true
+
+    let name = NSTextField(labelWithString: "Relay")
+    name.font = .systemFont(ofSize: 24, weight: .semibold)
+    let caption = NSTextField(labelWithString: "Folio, bookshop cat")
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+    let versionLabel = NSTextField(labelWithString: "Version \(version) (build \(build))")
+    versionLabel.textColor = .secondaryLabelColor
+    let credit = NSTextField(labelWithString: "Made with love and robots by Ben Goshow")
+    let license = NSButton(
+      title: "Third-party license…", target: self, action: #selector(showAboutLicense(_:)))
+
+    let content = NSStackView(views: [folio, caption, name, versionLabel, credit, license])
+    content.orientation = .vertical
+    content.alignment = .centerX
+    content.spacing = 6
+    content.setCustomSpacing(15, after: caption)
+    content.setCustomSpacing(15, after: versionLabel)
+    content.translatesAutoresizingMaskIntoConstraints = false
+    guard let container = panel.contentView else { return }
+    container.addSubview(content)
+    NSLayoutConstraint.activate([
+      content.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+      content.centerYAnchor.constraint(equalTo: container.centerYAnchor),
     ])
+    folio.nextKeyView = license
+    license.nextKeyView = folio
+    panel.initialFirstResponder = folio
+    panel.center()
+    aboutWindow = panel
+    panel.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+  }
+
+  @objc private func showFolioCard(_ sender: NSButton) {
+    guard let panel = sender.window, panel.attachedSheet == nil else { return }
+    let card = NSAlert()
+    card.icon = NSApp.applicationIconImage
+    card.messageText = "Folio’s library card"
+    card.informativeText = "Overdue for a nap"
+    card.addButton(withTitle: "Back to the shelves")
+    card.beginSheetModal(for: panel)
+  }
+
+  @objc private func showAboutLicense(_ sender: NSButton) {
+    guard let panel = sender.window, panel.attachedSheet == nil,
+      let notice = Bundle.main.url(forResource: "PapaParse-License", withExtension: "txt"),
+      let license = try? String(contentsOf: notice, encoding: .utf8)
+    else { return }
+    let alert = NSAlert()
+    alert.messageText = "Papa Parse"
+    alert.informativeText = license
+    alert.addButton(withTitle: "Done")
+    alert.beginSheetModal(for: panel)
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
@@ -466,7 +536,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
         }
       case "csv", "json":
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Library Relay." + op
+        panel.nameFieldStringValue = "Relay." + op
         panel.allowedContentTypes = op == "csv" ? [.commaSeparatedText] : [.json]
         if panel.runModal() == .OK, let file = panel.url {
           try Data(value.utf8).write(to: file, options: .atomic)
@@ -500,7 +570,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
         return
       case "notify":
         let content = UNMutableNotificationContent()
-        content.title = "Library Relay"
+        content.title = "Relay"
         content.body = value
         UNUserNotificationCenter.current().add(
           UNNotificationRequest(identifier: "sync", content: content, trigger: nil))
