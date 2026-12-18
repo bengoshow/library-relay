@@ -1,5 +1,10 @@
 # Library Relay release notes
 
+## 0.4.5 · Build 10
+
+- **Goodreads snapshot reconciliation.** Review missing Book IDs before replacing a local snapshot. Confirm removals or remap to an edition with a matching ISBN, title, and author. Cancel to keep the previous snapshot.
+- **Local upgrade.** Requires Apple silicon and macOS 13 or later. Follow the [installation and recovery instructions](README.md). The build uses ad hoc signing.
+
 ## 0.4.2 · Build 7
 
 - **About Library Relay.** Open the About window from the Library Relay menu bar icon to see the mascot, installed version and build, and credits.

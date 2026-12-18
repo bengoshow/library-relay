@@ -572,6 +572,24 @@ dialog h2 {
 dialog > .actions:last-child {
   margin: 14px 0 0;
 }
+.snapshotChanges {
+  display: grid;
+  gap: 12px;
+}
+.snapshotChanges fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.snapshotChanges select {
+  display: block;
+  margin-top: 4px;
+}
+#snapshotValidation:empty {
+  margin: 0;
+}
 .bookHead {
   flex-wrap: nowrap;
   gap: 22px;

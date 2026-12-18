@@ -565,6 +565,34 @@ function card(l: Loan, batch: ReturnType<typeof plan>) {
 let comparisonYears: string[] = [];
 let fullYears = false;
 let historyPreview: ReturnType<typeof previewHistory> | undefined;
+let snapshotPreview: ReturnType<typeof previewSnapshot> | undefined;
+function reviewSnapshot(preview: ReturnType<typeof previewSnapshot>) {
+  popup(
+    `<h2>Review Goodreads snapshot</h2>
+      <p>Previous snapshot: ${preview.previous.length} books · Incoming CSV: ${preview.books.length} books · Missing: ${preview.missing.length}</p>
+      <p>Check why each Book ID is missing. If you expected any of these IDs in the export, cancel and download a fresh CSV.</p>
+      <div class="snapshotChanges">${preview.missing
+        .map(({ book, replacement }) => {
+          const name = esc(book.Title) + " by " + esc(book.Author);
+          const id = esc(goodreadsId(book));
+          const suggested = replacement
+            ? `<p>Matching ISBN: ${esc(replacement.Title)} by ${esc(replacement.Author)} · Book ID ${esc(goodreadsId(replacement))}</p>`
+            : "<p>No unique replacement with a matching ISBN, title, and author.</p>";
+          return `<fieldset><legend>${name} · Book ID ${id}</legend>
+            ${suggested}
+            <label>Action for Book ID ${id}<select name="snapshotChoice">
+              <option value="">Choose an action</option>
+              <option value="remove">Remove from snapshot</option>
+              ${replacement ? '<option value="remap">Remap to matching edition</option>' : ""}
+            </select></label>
+          </fieldset>`;
+        })
+        .join("")}</div>
+      <label><input id="completeSnapshot" type="checkbox"> I exported my complete Goodreads library.</label>
+      <p id="snapshotValidation" role="alert"></p>` +
+      btn("snapshotApply", "Apply snapshot", "primary"),
+  );
+}
 function yearComparison(s: State, now = new Date()) {
   const finishes = s.loans
     .map((l) => s.decisions[l.key])
@@ -1072,6 +1100,7 @@ async function act(action: string) {
         return;
       }
       case "close":
+        snapshotPreview = undefined;
         if (!leaveCoverSearch()) dialog.close();
         return;
       case "compare":
@@ -1110,6 +1139,36 @@ async function act(action: string) {
         message = historyPreview.added + " new loans from historical files";
         historyPreview = undefined;
         break;
+      case "snapshotApply": {
+        const preview = snapshotPreview;
+        if (
+          !dialog.open ||
+          !preview ||
+          !dialog.querySelector("#completeSnapshot")
+        )
+          return;
+        const selections = Array.from(
+          dialog.querySelectorAll<HTMLSelectElement>(
+            'select[name="snapshotChoice"]',
+          ),
+        );
+        const unresolved = selections.find((select) => !select.value);
+        const complete = get<HTMLInputElement>("#completeSnapshot");
+        if (unresolved || !complete.checked) {
+          (unresolved || complete).focus();
+          get("#snapshotValidation").textContent =
+            "Choose an action for every missing book and confirm you exported your complete library.";
+          return;
+        }
+        applySnapshot(
+          state,
+          preview,
+          selections.map((select) => select.value),
+        );
+        snapshotPreview = undefined;
+        message = state.books.length + " books in snapshot";
+        break;
+      }
       case "page":
         notice("");
         page = i;
@@ -1200,7 +1259,13 @@ async function act(action: string) {
           return;
         }
         if (type === "goodreads") {
-          snapshot(state, data);
+          const preview = previewSnapshot(state, data);
+          if (preview.missing.length) {
+            snapshotPreview = preview;
+            reviewSnapshot(preview);
+            return;
+          }
+          applySnapshot(state, preview);
           message = state.books.length + " books in snapshot";
         } else {
           ingest(state, data);
@@ -1599,12 +1664,14 @@ async function act(action: string) {
           : cmd === "folder"
             ? "Choose a folder with valid Borrowing History or IndyPL PDFs. Check file access and PDF layout."
             : cmd === "goodreads"
-              ? "Check the Goodreads CSV. Snapshots missing previous Book IDs are blocked to avoid duplicates."
-              : ["library", "goodreads", "auto", "sync"].includes(cmd)
-                ? "Check the file format, dates, access and page completeness. No records imported."
-                : cmd === "export"
-                  ? "Check the destination and storage. Inspect any saved CSV before retrying."
-                  : "Local operation failed. Check file permissions and storage.";
+              ? "Import failed. Check that you have a complete Goodreads CSV with unique Book IDs. The previous snapshot is still available."
+              : cmd === "snapshotApply"
+                ? "The snapshot could not be saved. Check local storage and import the file again."
+                : ["library", "auto", "sync"].includes(cmd)
+                  ? "Check the file format, dates, access and page completeness. No records imported."
+                  : cmd === "export"
+                    ? "Check the destination and storage. Inspect any saved CSV before retrying."
+                    : "Local operation failed. Check file permissions and storage.";
     state.errors.unshift(stamp(Date.now()) + " · " + error);
     state.errors.length = Math.min(20, state.errors.length);
     try {
@@ -1645,6 +1712,7 @@ async function boot() {
   googleEnabled = (await bridge("googleStatus")) === "on";
   document.addEventListener("visibilitychange", expireGoogle);
   dialog.addEventListener("cancel", (event) => {
+    snapshotPreview = undefined;
     if (leaveCoverSearch()) event.preventDefault();
     if (busy) void bridge("googleCancel");
   });
