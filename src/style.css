@@ -1124,6 +1124,7 @@ dialog h2:focus {
 .recCopy h2 { margin: .25rem 0 .12rem; font: 600 clamp(1.25rem, 2vw, 1.65rem)/1.1 var(--serif); }
 .recAuthor { margin: 0; color: var(--ink); }
 .recReason { margin: .7rem 0; font-size: .9rem; color: var(--muted); }
+.recLookup { display: block; }
 .recCopy .actions { gap: .9rem; }
 .recCopy .link { padding: .25rem 0; font-size: .83rem; }
 

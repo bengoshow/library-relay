@@ -8,7 +8,7 @@ On an empty loan list, use **Try sample library**. In **Review → Batch review*
 
 ## Recommendations
 
-Open **Recommendations** to see up to five unread picks from your Goodreads to-read shelf and local book list. Each pick shows its source and the read that helped it rank. Use **Import local book list** with a CSV containing title and author. Optional ISBN, series, subjects and format columns help identify editions and match related books. Saved covers appear automatically. **Add cover** lets you choose local artwork for an illustrated placeholder. Dismiss and restore picks on the same screen. Ranking and cover storage work offline.
+Open **Recommendations** to see up to five unread picks from your Goodreads to-read shelf and local book list. Each pick shows its source and the read that helped it rank. Use **Import local book list** with a CSV containing title and author. Optional ISBN, series, subjects and format columns help identify editions and match related books. Include `recordUrl` or `catalogId` if you know the IndyPL record. **Open in library catalog** opens that record or searches by ISBN or title and author in your browser. Check the lookup label on the card and confirm format and availability in the catalog. Saved covers appear automatically. **Add cover** lets you choose local artwork for an illustrated placeholder. Dismiss and restore picks on the same screen. Ranking and cover storage work offline.
 
 ## Your library
 
