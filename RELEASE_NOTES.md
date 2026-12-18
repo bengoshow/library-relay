@@ -5,6 +5,13 @@
 - **Goodreads snapshot reconciliation.** Review missing Book IDs before replacing a local snapshot. Confirm removals or remap to an edition with a matching ISBN, title, and author. Cancel to keep the previous snapshot.
 - **Local upgrade.** Requires Apple silicon and macOS 13 or later. Follow the [installation and recovery instructions](README.md). The build uses ad hoc signing.
 
+## 0.4.4 · Build 9 · Draft build
+
+- **Illustrated workflow guides.** In Import, follow the steps for saving and checking IndyPL borrowing-history PDFs. In Exports, follow the steps for previewing a Goodreads CSV, handling existing books and rereads, and verifying with a fresh snapshot. Try both guides in the sample library.
+- **Compatibility.** Requires Apple silicon and macOS 13 or later. The build uses ad hoc signing.
+
+[Illustrated workflow guides draft PR](https://github.com/bengoshow/library-relay/pull/21)
+
 ## 0.4.3 · Build 8
 
 - **Library catalog links.** Open the Indianapolis Public Library catalog from a Recommendation card to check availability. Each card shows whether it opens a catalog record, searches by ISBN, or searches by title and author across formats. Recommendations still work offline.
