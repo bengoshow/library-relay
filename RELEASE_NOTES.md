@@ -1,4 +1,9 @@
-# Library Relay release notes
+# Relay release notes
+
+## 0.4.6 · Build 11
+
+- Library Relay is now Relay. Meet Folio, the bookshop cat, in About Relay.
+- Quit the old app and follow the [installation instructions](README.md#install-on-apple-silicon). Your library and backups use the same folders.
 
 ## 0.4.5 · Build 10
 

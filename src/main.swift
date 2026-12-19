@@ -192,7 +192,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     } catch {
       let alert = NSAlert()
       alert.messageText =
-        "Cannot open Library Relay. Check for another running copy or a storage error."
+        "Cannot open Relay. Check for another running copy or a storage error."
       alert.runModal()
       NSApp.terminate(nil)
       return
@@ -202,7 +202,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     menu.addItem(main)
     main.submenu = NSMenu()
     main.submenu!.addItem(
-      withTitle: "Quit Library Relay", action: #selector(NSApplication.terminate(_:)),
+      withTitle: "Quit Relay", action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q")
     let edit = NSMenuItem()
     menu.addItem(edit)
@@ -218,15 +218,15 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     NSApp.mainMenu = menu
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let mark = NSImage(named: "RelayMenuTemplate") ?? NSImage(
-      systemSymbolName: "books.vertical", accessibilityDescription: "Library Relay")
+      systemSymbolName: "books.vertical", accessibilityDescription: "Relay")
     mark?.isTemplate = true
-    mark?.accessibilityDescription = "Library Relay"
+    mark?.accessibilityDescription = "Relay"
     item.button?.image = mark
     item.menu = NSMenu()
-    item.menu!.addItem(withTitle: "Open Library Relay", action: #selector(show), keyEquivalent: "")
+    item.menu!.addItem(withTitle: "Open Relay", action: #selector(show), keyEquivalent: "")
       .target = self
     item.menu!.addItem(
-      withTitle: "About Library Relay…", action: #selector(showAbout), keyEquivalent: ""
+      withTitle: "About Relay…", action: #selector(showAbout), keyEquivalent: ""
     ).target = self
     item.menu!.addItem(
       withTitle: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
@@ -235,7 +235,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
       styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
     )
     window.minSize = NSSize(width: 350, height: 460)
-    window.title = "Library Relay " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+    window.title = "Relay " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
     window.center()
     window.isReleasedWhenClosed = false
     let config = WKWebViewConfiguration()
@@ -256,7 +256,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     NSApp.activate(ignoringOtherApps: true)
   }
   @objc private func showAbout() {
-    var credits = "Made with love and robots by Ben Goshow"
+    var credits = "Folio, the bookshop cat.\n\nMade with love and robots by Ben Goshow"
     if let notice = Bundle.main.url(forResource: "PapaParse-License", withExtension: "txt"),
       let license = try? String(contentsOf: notice, encoding: .utf8)
     {
@@ -466,7 +466,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
         }
       case "csv", "json":
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Library Relay." + op
+        panel.nameFieldStringValue = "Relay." + op
         panel.allowedContentTypes = op == "csv" ? [.commaSeparatedText] : [.json]
         if panel.runModal() == .OK, let file = panel.url {
           try Data(value.utf8).write(to: file, options: .atomic)
@@ -500,7 +500,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
         return
       case "notify":
         let content = UNMutableNotificationContent()
-        content.title = "Library Relay"
+        content.title = "Relay"
         content.body = value
         UNUserNotificationCenter.current().add(
           UNNotificationRequest(identifier: "sync", content: content, trigger: nil))

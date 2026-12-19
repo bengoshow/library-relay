@@ -138,7 +138,7 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     });
     await page.goto(
       require("node:url").pathToFileURL(
-        path.resolve("build/Library Relay.app/Contents/Resources/index.html"),
+        path.resolve("build/Relay.app/Contents/Resources/index.html"),
       ).href,
     );
     await page.waitForSelector(".loading");
@@ -146,6 +146,8 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     release();
     await page.waitForSelector("h1");
     assert.match(await text(), /From returns/);
+    assert.equal(await page.title(), "Relay");
+    assert.equal(await page.locator(".brand").innerText(), "Relay");
     await shot("welcome");
     await click("page:7");
     assert.match(await text(), /No picks yet/);
