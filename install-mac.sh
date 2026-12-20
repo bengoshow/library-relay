@@ -9,7 +9,7 @@ xcrun --find swiftc >/dev/null || fail "Run xcode-select --install, then retry."
 dest="/Applications/Library Relay.app"
 bundle=local.libraryrelay.mac
 version=$(node -p "require('./package.json').version")
-build=10
+build=12
 check_quit() {
   if pgrep -x Relay >/dev/null; then fail "Quit Library Relay with Command-Q, then retry."; fi
 }

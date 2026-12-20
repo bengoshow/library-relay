@@ -1,5 +1,10 @@
 # Library Relay release notes
 
+## 0.4.7 · Build 12
+
+- **Local backups.** Back up records, saved covers, and source settings from Settings → Data & recovery. Preview a backup before restoring it. A private recovery copy preserves the library it replaces.
+- **Compatibility.** Apple silicon on macOS 13 or later. Follow the [local installation instructions](README.md#install-on-apple-silicon). Restore accepts Library Relay backup files up to 256 MiB.
+
 ## 0.4.5 · Build 10
 
 - **Goodreads snapshot reconciliation.** Review missing Book IDs before replacing a local snapshot. Confirm removals or remap to an edition with a matching ISBN, title, and author. Cancel to keep the previous snapshot.
