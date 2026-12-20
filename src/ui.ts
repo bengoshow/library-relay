@@ -590,6 +590,34 @@ function card(l: Loan, batch: ReturnType<typeof plan>) {
 let comparisonYears: string[] = [];
 let fullYears = false;
 let historyPreview: ReturnType<typeof previewHistory> | undefined;
+let snapshotPreview: ReturnType<typeof previewSnapshot> | undefined;
+function reviewSnapshot(preview: ReturnType<typeof previewSnapshot>) {
+  popup(
+    `<h2>Review Goodreads snapshot</h2>
+      <p>Previous snapshot: ${preview.previous.length} books · Incoming CSV: ${preview.books.length} books · Missing: ${preview.missing.length}</p>
+      <p>Check why each Book ID is missing. If you expected any of these IDs in the export, cancel and download a fresh CSV.</p>
+      <div class="snapshotChanges">${preview.missing
+        .map(({ book, replacement }) => {
+          const name = esc(book.Title) + " by " + esc(book.Author);
+          const id = esc(goodreadsId(book));
+          const suggested = replacement
+            ? `<p>Matching ISBN: ${esc(replacement.Title)} by ${esc(replacement.Author)} · Book ID ${esc(goodreadsId(replacement))}</p>`
+            : "<p>No unique replacement with a matching ISBN, title, and author.</p>";
+          return `<fieldset><legend>${name} · Book ID ${id}</legend>
+            ${suggested}
+            <label>Action for Book ID ${id}<select name="snapshotChoice">
+              <option value="">Choose an action</option>
+              <option value="remove">Remove from snapshot</option>
+              ${replacement ? '<option value="remap">Remap to matching edition</option>' : ""}
+            </select></label>
+          </fieldset>`;
+        })
+        .join("")}</div>
+      <label><input id="completeSnapshot" type="checkbox"> I exported my complete Goodreads library.</label>
+      <p id="snapshotValidation" role="alert"></p>` +
+      btn("snapshotApply", "Apply snapshot", "primary"),
+  );
+}
 function yearComparison(s: State, now = new Date()) {
   const finishes = s.loans
     .map((l) => s.decisions[l.key])
@@ -787,19 +815,62 @@ function settings() {
  <details class="panel"><summary>Classification rules (${state.rules.length})</summary><p>Open a book to preview a rule. Your individual decisions take priority.</p>${state.rules.map((r, i) => "<p>" + r.field + " · " + esc(r.value) + " → " + r.bucket + " " + btn("remove:" + i, "Remove") + "</p>").join("")}</details>
  ${googleSettings()}<details class="panel" ${state.failures ? "open" : ""}><summary>Data &amp; recovery</summary><p>Exports may contain personal data. Save them in a private local folder.</p><div class="actions">${btn("all", "All records · JSON")}${btn("new", "Latest new loans · CSV")}${btn("allcsv", "All loans · CSV")}${btn("reset", "Reset local library", "danger")}</div><h3>Recent errors</h3>${state.errors.map((e) => "<p>" + esc(e) + "</p>").join("") || "<p>No errors logged.</p>"}</details>`;
 }
+const indyCatalog = "https://indypl.bibliocommons.com";
+function recommendationCatalog(book: Loan, editionISBN: string) {
+  const recordPath = /^\/(?:v2\/record\/S165C\d+|item\/show\/\d+)(?:\/)?$/;
+  let record = "";
+  if (book.url) {
+    try {
+      const url = new URL(book.url);
+      if (
+        url.origin === indyCatalog &&
+        !url.username &&
+        !url.password &&
+        recordPath.test(url.pathname)
+      )
+        record = url.pathname;
+    } catch {
+      // A malformed imported link can still have a usable catalog ID or ISBN.
+    }
+  }
+  if (!record && /^S165C\d+$/.test(book.catalog))
+    record = "/v2/record/" + book.catalog;
+  if (!record && /^\d+165$/.test(book.catalog))
+    record = "/item/show/" + book.catalog;
+  const format = book.format ? " · " + book.format : "";
+  if (record)
+    return { url: indyCatalog + record, label: "IndyPL record" + format };
+
+  const search = new URLSearchParams({
+    query: editionISBN || [book.title, book.author].filter(Boolean).join(" "),
+    searchType: "smart",
+  });
+  const label = editionISBN
+    ? "ISBN " + editionISBN + format
+    : "Title and author · any format" +
+      (book.format ? " (" + book.format + " suggested)" : "");
+  return { url: indyCatalog + "/v2/search?" + search, label };
+}
 let candidatePreview: ReturnType<typeof previewCandidates> | undefined;
-let visiblePicks: Loan[] = [];
+let visiblePicks: (ReturnType<typeof recommendations>["picks"][number] & {
+  lookup: ReturnType<typeof recommendationCatalog>;
+})[] = [];
 function recommendationScreen() {
   const result = recommendations(state);
-  visiblePicks = result.picks.map((pick) => pick.book);
+  visiblePicks = result.picks.map((pick) => ({
+    ...pick,
+    lookup: recommendationCatalog(pick.book, pick.editionISBN),
+  }));
   const dismissed = state.dismissed || [];
   return `<div class="recToolbar"><div class="actions">${btn("candidateFile", "Import local book list", "primary")}${btn("evaluatePicks", "Check ranking", "link")}</div>
-  <details><summary>Book list format</summary><p>Use a CSV with title and author. Optional columns include ISBN, series, subjects and format.</p></details></div>
-  ${result.picks.length ? `<div class="recShelf">${result.picks.map(({ book, reason, source }, index) => `
+  <details><summary>Book list format</summary><p>Use a CSV with title and author. Optional columns include ISBN, series, subjects, format, catalogId and recordUrl.</p></details></div>
+  ${visiblePicks.length ? `<div class="recShelf">${visiblePicks.map(({ book, reason, source, lookup }, index) => `
     <article class="recPick">
       <div class="recArt">${coverArt(book, true)}</div>
       <div class="recCopy"><small>${esc(source)}</small><h2>${esc(book.title)}</h2><p class="recAuthor">${esc(book.author)}</p>
       <p class="recReason">${esc(reason)}</p>
+      <button class="link" data-action="pickCatalog:${index}" aria-label="Open in library catalog: ${esc(book.title)}" aria-describedby="catalogLookup${index}">Open in library catalog</button>
+      <small class="recLookup" id="catalogLookup${index}">${esc(lookup.label)}</small>
       <div class="actions">${!demo ? btn("pickCover:" + index, covers[book.work] ? "Replace cover" : "Add cover", "link") : ""}${btn("dismissPick:" + index, "Dismiss", "link")}</div></div>
     </article>`).join("")}</div>` : `<section class="panel"><h2>No picks yet</h2><p>${!result.eligible ? "Add unread books from your Goodreads to-read shelf or import a local book list." : !result.signals ? "Mark a personal read as Finished or import your Goodreads ratings." : "Add more unread books or rate a finished book to find a match."}</p></section>`}
   ${
@@ -1031,8 +1102,22 @@ async function act(action: string) {
         candidatePreview = undefined;
         message = "Book list imported";
         break;
+      case "pickCatalog": {
+        const lookup = visiblePicks[i]?.lookup;
+        if (!lookup) return;
+        if (demo) {
+          notice("External links disabled in demo");
+          return;
+        }
+        try {
+          await bridge("open", lookup.url);
+        } catch {
+          notice("Could not open the library catalog. Try again.");
+        }
+        return;
+      }
       case "pickCover": {
-        const book = visiblePicks[i];
+        const book = visiblePicks[i]?.book;
         if (demo || !book) return;
         const image = await bridge("localCover", JSON.stringify(queryFor(book)));
         if (!image) return;
@@ -1044,7 +1129,7 @@ async function act(action: string) {
       case "dismissPick":
         if (!visiblePicks[i]) return;
         state.dismissed = [
-          ...new Set([...(state.dismissed || []), visiblePicks[i].work]),
+          ...new Set([...(state.dismissed || []), visiblePicks[i].book.work]),
         ];
         message = "Pick dismissed";
         break;
@@ -1101,6 +1186,7 @@ async function act(action: string) {
         return;
       }
       case "close":
+        snapshotPreview = undefined;
         if (!leaveCoverSearch()) dialog.close();
         return;
       case "compare":
@@ -1139,6 +1225,36 @@ async function act(action: string) {
         message = historyPreview.added + " new loans from historical files";
         historyPreview = undefined;
         break;
+      case "snapshotApply": {
+        const preview = snapshotPreview;
+        if (
+          !dialog.open ||
+          !preview ||
+          !dialog.querySelector("#completeSnapshot")
+        )
+          return;
+        const selections = Array.from(
+          dialog.querySelectorAll<HTMLSelectElement>(
+            'select[name="snapshotChoice"]',
+          ),
+        );
+        const unresolved = selections.find((select) => !select.value);
+        const complete = get<HTMLInputElement>("#completeSnapshot");
+        if (unresolved || !complete.checked) {
+          (unresolved || complete).focus();
+          get("#snapshotValidation").textContent =
+            "Choose an action for every missing book and confirm you exported your complete library.";
+          return;
+        }
+        applySnapshot(
+          state,
+          preview,
+          selections.map((select) => select.value),
+        );
+        snapshotPreview = undefined;
+        message = state.books.length + " books in snapshot";
+        break;
+      }
       case "page":
         notice("");
         page = i;
@@ -1229,7 +1345,13 @@ async function act(action: string) {
           return;
         }
         if (type === "goodreads") {
-          snapshot(state, data);
+          const preview = previewSnapshot(state, data);
+          if (preview.missing.length) {
+            snapshotPreview = preview;
+            reviewSnapshot(preview);
+            return;
+          }
+          applySnapshot(state, preview);
           message = state.books.length + " books in snapshot";
         } else {
           ingest(state, data);
@@ -1566,7 +1688,7 @@ async function act(action: string) {
           cmd === "gr"
             ? "https://www.goodreads.com/review/import"
             : cmd === "indy"
-              ? "https://indypl.bibliocommons.com/v2/recentlyreturned"
+              ? indyCatalog + "/v2/recentlyreturned"
               : cmd === "book"
                 ? "https://www.goodreads.com/book/show/" +
                   match(state, l).book!["Book Id"]
@@ -1628,12 +1750,14 @@ async function act(action: string) {
           : cmd === "folder"
             ? "Choose a folder with valid Borrowing History or IndyPL PDFs. Check file access and PDF layout."
             : cmd === "goodreads"
-              ? "Check the Goodreads CSV. Snapshots missing previous Book IDs are blocked to avoid duplicates."
-              : ["library", "goodreads", "auto", "sync"].includes(cmd)
-                ? "Check the file format, dates, access and page completeness. No records imported."
-                : cmd === "export"
-                  ? "Check the destination and storage. Inspect any saved CSV before retrying."
-                  : "Local operation failed. Check file permissions and storage.";
+              ? "Import failed. Check that you have a complete Goodreads CSV with unique Book IDs. The previous snapshot is still available."
+              : cmd === "snapshotApply"
+                ? "The snapshot could not be saved. Check local storage and import the file again."
+                : ["library", "auto", "sync"].includes(cmd)
+                  ? "Check the file format, dates, access and page completeness. No records imported."
+                  : cmd === "export"
+                    ? "Check the destination and storage. Inspect any saved CSV before retrying."
+                    : "Local operation failed. Check file permissions and storage.";
     state.errors.unshift(stamp(Date.now()) + " · " + error);
     state.errors.length = Math.min(20, state.errors.length);
     try {
@@ -1674,6 +1798,7 @@ async function boot() {
   googleEnabled = (await bridge("googleStatus")) === "on";
   document.addEventListener("visibilitychange", expireGoogle);
   dialog.addEventListener("cancel", (event) => {
+    snapshotPreview = undefined;
     if (leaveCoverSearch()) event.preventDefault();
     if (busy) void bridge("googleCancel");
   });

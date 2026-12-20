@@ -22,6 +22,9 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
       out = "",
       file = data,
       fail = false;
+    let candidates = "title,author\nAutumn Constellations,Elin Tarrow\nAutumn Constellations,Elin Tarrow";
+    const catalogOpened = [];
+    let catalogFails = false;
     const [localImage, remoteImage] = await page.evaluate(() =>
       ["#374665", "#953e34"].map((color) => {
         const canvas = document.createElement("canvas");
@@ -42,6 +45,10 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     let mode = "pick",
       cancelSearch;
     await page.exposeFunction("fake", async ({ op, value }) => {
+      if (op === "open" && value.startsWith("https://indypl.bibliocommons.com/")) {
+        if (catalogFails) throw Error("browser unavailable");
+        catalogOpened.push(value);
+      }
       if (op === "googleKey") return "on";
       if (op === "googleCancel") {
         cancelSearch?.("unavailable");
@@ -89,8 +96,7 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
       if (op === "changed") return "yes";
       if (op === "goodreads") return gr;
       if (op === "library" || op === "sync") return file;
-      if (op === "candidateFile")
-        return "title,author\nAutumn Constellations,Elin Tarrow\nAutumn Constellations,Elin Tarrow";
+      if (op === "candidateFile") return candidates;
       if (op === "demo") return data;
       if (op === "csv") out = value;
       if (
@@ -180,6 +186,9 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await click("page:7");
     assert.match(await text(), /The Distant Orchard/);
     assert.ok(await page.locator(".recPick .recArt .jacket").count());
+    await click("pickCatalog:0");
+    assert.match(await page.getByRole("status").innerText(), /External links disabled in demo/);
+    assert.deepEqual(catalogOpened, []);
     for (const width of [1150, 350]) {
       await page.setViewportSize({ width, height: 780 });
       assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
@@ -669,6 +678,7 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     library.books = [
       { Title: "Spring Rain", Author: "Lena Vale", "Book Id": "901", "Exclusive Shelf": "read", "My Rating": "5" },
       { Title: "Autumn Leaves", Author: "Lena Vale", "Book Id": "902", "Exclusive Shelf": "to-read" },
+      { Title: "Cedar & Salt", Author: "Lena Vale", "Book Id": "903", "Exclusive Shelf": "to-read", ISBN13: "9780593135204" },
     ];
     saved = JSON.stringify(library);
     await page.reload();
@@ -679,6 +689,50 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await page.reload();
     await click("page:7");
     assert.equal(await jacket.getAttribute("src"), "data:image/jpeg;base64," + localImage);
+    candidates = [
+      "title,author,format,isbn13,catalogId,recordUrl",
+      "Anchor at Dawn,Lena Vale,Book,9780441569595,,https://indypl.bibliocommons.com/item/show/1232142165?tracking=private",
+      "Across the Tidelands,Lena Vale,Audiobook,,S165C1232142,",
+      "Bell & Tide,Lena Vale,Book,9780306406157,,https://other.example/item/show/1232142165",
+      "Cedar & Salt,Lena Vale,Audiobook,,,",
+    ].join("\n");
+    await click("candidateFile");
+    assert.match(await page.locator("dialog").innerText(), /4 to add/);
+    await click("candidateApply");
+    assert.deepEqual(catalogOpened, []);
+    const lookup = (title) => page.getByRole("button", {name: "Open in library catalog: " + title, exact: true});
+    const catalogChecks = [
+      ["Anchor at Dawn", "IndyPL record · Book", "/item/show/1232142165"],
+      ["Across the Tidelands", "IndyPL record · Audiobook", "/v2/record/S165C1232142"],
+      ["Bell & Tide", "ISBN 9780306406157 · Book", "/v2/search?query=9780306406157&searchType=smart"],
+      ["Cedar & Salt", "Title and author · any format (Audiobook suggested)", "/v2/search?query=Cedar+%26+Salt+Lena+Vale&searchType=smart"],
+    ];
+    for (const width of [1150, 350]) {
+      await page.setViewportSize({ width, height: 780 });
+      assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+      await shot("recommendation-catalog-" + width);
+    }
+    const beforeCatalog = saved;
+    for (const [title, description] of catalogChecks) {
+      const button = lookup(title);
+      const id = await button.getAttribute("aria-describedby");
+      assert.match(id, /^catalogLookup\d+$/);
+      assert.equal(await page.locator("#" + id).innerText(), description);
+      await button.press("Enter");
+      await page.waitForSelector("body[aria-busy=false]");
+      assert.equal(await button.evaluate((el) => document.activeElement === el), true);
+    }
+    assert.deepEqual(catalogOpened, catalogChecks.map(([, , route]) => "https://indypl.bibliocommons.com" + route));
+    catalogFails = true;
+    await lookup("Cedar & Salt").click();
+    await page.waitForSelector("body[aria-busy=false]");
+    assert.match(await page.getByRole("status").innerText(), /Could not open the library catalog/);
+    assert.equal(saved, beforeCatalog);
+    assert.equal(await page.locator(".recPick").count(), 5);
+    await page.reload();
+    await click("page:7");
+    assert.equal(await lookup("Across the Tidelands").count(), 1);
+    assert.equal(catalogOpened.length, 4);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

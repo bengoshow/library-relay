@@ -46,6 +46,7 @@ function fresh() {
     notify: false,
     loans: [] as Loan[],
     books: [] as Row[],
+    goodreadsRemaps: {} as Record<string, string>,
     candidates: [] as Loan[],
     dismissed: [] as string[],
     decisions: {} as Record<string, Decision>,
@@ -116,7 +117,10 @@ function readCSV(text: string) {
 function rating(value?: string) {
   return value && /^[1-5]$/.test(value.trim()) ? value.trim() : "";
 }
-function snapshot(s: State, text: string) {
+const goodreadsId = (book: Row) => book["Book Id"];
+const editionISBNs = (book: Row) =>
+  [...new Set([isbn(book.ISBN13 || ""), isbn(book.ISBN || "")].filter(Boolean))];
+function previewSnapshot(s: State, text: string) {
   const books = readCSV(text);
   if (
     books.some(
@@ -128,9 +132,65 @@ function snapshot(s: State, text: string) {
     )
   )
     throw Error("snapshot");
-  const ids = new Set(books.map((b) => b["Book Id"]));
-  if (s.books.some((b) => !ids.has(b["Book Id"]))) throw Error("partial");
-  s.books = books;
+  const ids = new Set(books.map(goodreadsId));
+  if (ids.size !== books.length) throw Error("snapshot");
+  const missing = s.books.filter((book) => !ids.has(goodreadsId(book)));
+  const byISBN = new Map<string, Set<Row>>();
+  if (missing.length)
+    for (const book of books)
+      for (const id of editionISBNs(book)) {
+        const editions = byISBN.get(id) ?? new Set<Row>();
+        editions.add(book);
+        byISBN.set(id, editions);
+      }
+  return {
+    previous: s.books,
+    books,
+    missing: missing.map((book) => {
+      const isbnValues = editionISBNs(book);
+      const matches = new Set(
+        isbnValues.flatMap((id) => [...(byISBN.get(id) ?? [])]),
+      );
+      const [candidate] = matches;
+      const replacement =
+        matches.size === 1 &&
+        isbnValues.length === 1 &&
+        editionISBNs(candidate).length === 1 &&
+        workTitle(candidate.Title) === workTitle(book.Title) &&
+        norm(candidate.Author) === norm(book.Author)
+          ? candidate
+          : undefined;
+      return { book, replacement };
+    }),
+  };
+}
+function snapshot(s: State, text: string) {
+  applySnapshot(s, previewSnapshot(s, text));
+}
+function applySnapshot(
+  s: State,
+  preview: ReturnType<typeof previewSnapshot>,
+  choices: string[] = [],
+) {
+  if (s.books !== preview.previous || choices.length !== preview.missing.length)
+    throw Error("partial");
+  const changes = new Map<string, string>();
+  for (const [index, { book, replacement }] of preview.missing.entries()) {
+    const choice = choices[index];
+    if (choice !== "remove" && (choice !== "remap" || !replacement))
+      throw Error("partial");
+    if (choice === "remap" && replacement)
+      changes.set(goodreadsId(book), goodreadsId(replacement));
+  }
+  const ids = new Set(preview.books.map(goodreadsId));
+  const remaps: Record<string, string> = {};
+  for (const [old, current] of Object.entries(s.goodreadsRemaps)) {
+    const target = changes.get(current) ?? current;
+    if (!ids.has(old) && ids.has(target)) remaps[old] = target;
+  }
+  for (const [old, target] of changes) remaps[old] = target;
+  s.goodreadsRemaps = remaps;
+  s.books = preview.books;
   s.snapshot = Date.now();
   for (const p of s.pubs) {
     const loan = s.loans.find((l) => l.key === p.key)!;
@@ -443,7 +503,8 @@ function lookup(s: State, l: Loan) {
       !!norm(l.author) &&
       norm(b.Author) === norm(l.author),
   );
-  const exact = s.books.filter((b) => l.gid && b["Book Id"] === l.gid);
+  const gid = s.goodreadsRemaps[l.gid] || l.gid;
+  const exact = s.books.filter((b) => gid && goodreadsId(b) === gid);
   const ids = s.books.filter(
     (b) =>
       l.isbn && [isbn(b.ISBN13 || ""), isbn(b.ISBN || "")].includes(l.isbn),

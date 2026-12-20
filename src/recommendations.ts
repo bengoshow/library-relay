@@ -30,6 +30,8 @@ function previewCandidates(s: State, text: string) {
       subjects: fields.subjects || "",
       series: fields.series || "",
       isbn: fields.isbn || fields.isbn13 || "",
+      catalogId: fields.catalogid || fields["catalog id"] || "",
+      recordUrl: fields.recordurl || fields["record url"] || "",
     });
     const hit = match(s, book);
     if (hit.book) book.work = shelfCandidate(hit.book).work;
@@ -72,7 +74,10 @@ function recommendationFeatures(book: Loan) {
   ];
 }
 function recommendations(s: State) {
-  const pool = new Map<string, { book: Loan; source: string }>();
+  const pool = new Map<
+    string,
+    { book: Loan; source: string; editionISBN: string }
+  >();
   const signals = new Map<
     string,
     { book: Loan; stars: Set<string>; local: boolean }
@@ -96,7 +101,11 @@ function recommendations(s: State) {
     const book = shelfCandidate(row),
       stars = rating(row["My Rating"]);
     if (row["Exclusive Shelf"] === "to-read" && !stars)
-      pool.set(book.work, { book, source: "Goodreads to-read" });
+      pool.set(book.work, {
+        book,
+        source: "Goodreads to-read",
+        editionISBN: book.isbn,
+      });
     else {
       blocked.add(book.work);
       if (book.isbn) blockedISBNs.add(book.isbn);
@@ -143,9 +152,12 @@ function recommendations(s: State) {
       continue;
     const work = hit.book ? shelfCandidate(hit.book).work : book.work;
     if (blocked.has(book.work)) blocked.add(work);
+    const shelfPick = pool.get(work);
     pool.set(work, {
-      book: { ...book, work, isbn: book.isbn || pool.get(work)?.book.isbn || "" },
-      source: pool.has(work)
+      book: { ...book, work, isbn: book.isbn || shelfPick?.book.isbn || "" },
+      // A known local format may differ from the Goodreads edition.
+      editionISBN: book.isbn || (!book.format ? shelfPick?.editionISBN || "" : ""),
+      source: shelfPick
         ? "Goodreads to-read and local list"
         : "Local book list",
     });
@@ -180,10 +192,11 @@ function recommendations(s: State) {
   const ranked: {
     book: Loan;
     source: string;
+    editionISBN: string;
     reason: string;
     score: number;
   }[] = [];
-  for (const { book, source } of pool.values()) {
+  for (const { book, source, editionISBN } of pool.values()) {
     if (
       blocked.has(book.work) ||
       blockedISBNs.has(book.isbn) ||
@@ -206,7 +219,7 @@ function recommendations(s: State) {
         reason = "Shares " + kind + " (" + value + ") with " + item.label + ".";
       }
     }
-    if (score > 0) ranked.push({ book, source, reason, score });
+    if (score > 0) ranked.push({ book, source, editionISBN, reason, score });
   }
   ranked.sort(
     (a, b) => b.score - a.score || a.book.title.localeCompare(b.book.title),

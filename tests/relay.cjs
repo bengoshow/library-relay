@@ -5,7 +5,7 @@ const test = require("node:test"),
 const api = new Function(
   "Papa",
   fs.readFileSync("build/app.js", "utf8").split("const bridge =")[0] +
-    ";return {fresh,previewHistory,ingest,snapshot,inspectLoan,day,classify,plan,match,csv,isbn,due,normalize}",
+    ";return {fresh,restoreState,previewHistory,ingest,snapshot,previewSnapshot,applySnapshot,inspectLoan,day,classify,plan,match,csv,isbn,due,normalize}",
 )(Papa);
 const {
   fresh,
@@ -201,6 +201,72 @@ test("conservative metadata, missing dates and ambiguity", () => {
     classify(s, normalize({ ...book, format: "Comic", audience: "" })).bucket,
     "Uncertain",
   );
+});
+test("confirmed snapshot remaps preserve local records and follow a later merge", () => {
+  const { applySnapshot, previewSnapshot, restoreState } = api;
+  const s = fresh();
+  const old = {
+    "Book Id": "101", Title: book.title, Author: book.author, ISBN: book.isbn,
+    "Exclusive Shelf": "read", "My Rating": "4", "Date Read": "2026/01/01",
+  };
+  const removed = { ...old, "Book Id": "200", Title: "Lost chapter", ISBN: "" };
+  const replacement = { ...old, "Book Id": "102" };
+  snapshot(s, Papa.unparse([old, removed]));
+  add(s, { ...book, goodreadsId: "101" });
+  approve(s);
+  const [loan] = s.loans;
+  s.decisions[loan.key].rating = "4";
+  s.pubs.push({
+    key: loan.key, work: loan.work, stage: "Verified", rating: "4",
+    date: "2026-01-01", shelf: "", batch: "test", isbn: loan.isbn,
+  });
+  const before = structuredClone(s);
+  const preview = previewSnapshot(s, Papa.unparse([replacement]));
+  assert.equal(preview.missing[0].replacement["Book Id"], "102");
+  assert.equal(preview.missing[1].replacement, undefined);
+  assert.throws(() => applySnapshot(s, preview, ["remove", "remap"]), /partial/);
+  assert.deepEqual(s, before);
+  applySnapshot(s, preview, ["remap", "remove"]);
+  assert.deepEqual(s.loans, before.loans);
+  assert.deepEqual(s.decisions, before.decisions);
+  assert.equal(s.pubs[0].stage, "Verified");
+  assert.equal(s.pubs[0].batch, "test");
+  assert.equal(match(s, loan).label, "Goodreads ID");
+  const reopened = restoreState(JSON.stringify(s));
+  assert.deepEqual(reopened.goodreadsRemaps, { 101: "102" });
+  const newer = { ...replacement, "Book Id": "103", "My Rating": "3" };
+  applySnapshot(reopened, previewSnapshot(reopened, Papa.unparse([newer])), ["remap"]);
+  assert.equal(match(reopened, reopened.loans[0]).book["Book Id"], "103");
+  assert.equal(reopened.pubs[0].stage, "Check snapshot");
+  assert.equal(reopened.pubs[0].ratingMismatch, true);
+  assert.equal(reopened.decisions[loan.key].rating, "4");
+  snapshot(reopened, Papa.unparse([newer, old]));
+  assert.equal(match(reopened, reopened.loans[0]).book["Book Id"], "101");
+});
+
+test("snapshot preview rejects invalid CSV and withholds ambiguous remaps", () => {
+  const { previewSnapshot } = api;
+  const s = fresh();
+  snapshot(s, gr);
+  const original = structuredClone(s);
+  const record = s.books[0];
+  const first = { ...record, "Book Id": "2" };
+  const second = { ...record, "Book Id": "3" };
+  const preview = previewSnapshot(s, Papa.unparse([first, second]));
+  assert.equal(preview.missing[0].replacement, undefined);
+  const conflictingISBN = "9780140328721";
+  const ambiguousIncoming = previewSnapshot(
+    s,
+    Papa.unparse([{ ...first, ISBN13: conflictingISBN }]),
+  );
+  assert.equal(ambiguousIncoming.missing[0].replacement, undefined);
+  const ambiguousCurrent = fresh();
+  snapshot(ambiguousCurrent, Papa.unparse([{ ...record, ISBN13: conflictingISBN }]));
+  const checked = previewSnapshot(ambiguousCurrent, Papa.unparse([first]));
+  assert.equal(checked.missing[0].replacement, undefined);
+  assert.throws(() => previewSnapshot(s, Papa.unparse([first, first])), /snapshot/);
+  assert.throws(() => previewSnapshot(s, Papa.unparse([first]) + '\n3,"Cut off'), /csv/);
+  assert.deepEqual(s, original);
 });
 test("multi-file print import with split pages, repeat, partial file rejection", () => {
   const s = fresh();
