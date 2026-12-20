@@ -696,7 +696,7 @@ input[type="checkbox"] {
 .batchBook .rating {
   margin-left: 32px;
 }
-[role="status"]:not(:empty) {
+body > [role="status"]:not(:empty) {
   position: fixed;
   bottom: 18px;
   left: 18px;
@@ -916,7 +916,7 @@ dialog h2:focus {
   outline-offset: 0;
 }
 @media (min-width: 961px) {
-  [role="status"]:not(:empty) {
+  body > [role="status"]:not(:empty) {
     bottom: 125px;
     max-width: 188px;
   }
@@ -1158,3 +1158,24 @@ dialog h2:focus {
 .juniorRow details[open] { width: 100%; }
 .juniorRow details div { max-height: 180px; overflow: auto; }
 .juniorRow details p { margin: 4px 0; }
+
+.chatPayload,
+.chatTurn p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chatPayload {
+  max-height: 16rem;
+  overflow: auto;
+}
+.chatTurn {
+  border-bottom: 1px solid currentColor;
+  margin-bottom: 1rem;
+}
+#chatQuestion {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  font: inherit;
+  margin: .5rem 0;
+}

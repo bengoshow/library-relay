@@ -163,6 +163,8 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
   NSWindowDelegate
 {
   private var googleTask: Task<Void, Never>?
+  private var chatKey: String?
+  private var chatTask: Task<Void, Never>?
   private var booksKey: String?
   static let delegate = Relay()
   static func main() {
@@ -291,6 +293,43 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     do {
       var out = "ok"
       switch op {
+      case "chatStatus": out = chatKey == nil ? "off" : "on"
+      case "chatClear":
+        chatTask?.cancel()
+        chatKey = nil
+      case "chatCancel": chatTask?.cancel()
+      case "chatKey":
+        let alert = NSAlert()
+        alert.messageText = "OpenAI API key"
+        alert.informativeText = "Use your own OpenAI project key. API usage is billed to that project. The key stays in memory until you clear it or quit."
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 340, height: 26))
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        alert.addButton(withTitle: "Use Key")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn {
+          let key = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+          guard !key.isEmpty, key.utf8.count <= 1024,
+            key.utf8.allSatisfy({ (33...126).contains($0) }) else {
+            replyHandler("invalid", nil)
+            return
+          }
+          chatKey = key
+        }
+        out = chatKey == nil ? "off" : "on"
+      case "chatSend":
+        guard let key = chatKey else { replyHandler("key", nil); return }
+        guard value.utf8.count <= 128_000 else { throw Failure.invalid }
+        let context = try JSONDecoder().decode(ReadingChatContext.self, from: Data(value.utf8))
+        chatTask = Task { @MainActor in
+          defer { chatTask = nil }
+          do {
+            let answer = try await RecommendationChat.send(context, key: key)
+            replyHandler(String(decoding: try JSONEncoder().encode(answer), as: UTF8.self), nil)
+          } catch let failure as ReadingChatError { replyHandler(failure.rawValue, nil) }
+          catch { replyHandler("unavailable", nil) }
+        }
+        return
       case "googleStatus", "googleKey", "googleClear":
         if op == "googleClear" { booksKey = nil }
         if op == "googleKey" {
@@ -457,7 +496,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
 
           try put("state", value)
           try execute("COMMIT")
-          if op == "reset" { booksKey = nil }
+          if op == "reset" { booksKey = nil; chatKey = nil; chatTask?.cancel() }
           pending = nil
           pendingStamp = nil
         } catch {

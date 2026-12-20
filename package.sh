@@ -3,7 +3,7 @@ npx tsc
 version=$(node -p "require('./package.json').version")
 app="build/Library Relay.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
-swiftc -target arm64-apple-macos13.0 -parse-as-library -module-cache-path build/modules src/main.swift src/Covers.swift src/GoogleBooks.swift -o "$app/MacOS/Relay"
+swiftc -target arm64-apple-macos13.0 -parse-as-library -module-cache-path build/modules src/main.swift src/RecommendationChat.swift src/Covers.swift src/GoogleBooks.swift -o "$app/MacOS/Relay"
 cp src/nap.svg src/poweredby.png build/app.js src/index.html src/style.css node_modules/papaparse/papaparse.min.js fixtures/demo.json "$app/Resources/"
 cp node_modules/papaparse/LICENSE "$app/Resources/PapaParse-License.txt"
 swift -module-cache-path build/modules src/icons/render.swift "$app/Resources"
@@ -16,7 +16,7 @@ cat > "$app/Info.plist" <<PLIST
 <key>CFBundleExecutable</key><string>Relay</string>
 <key>CFBundleIconFile</key><string>Relay.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleVersion</key><string>15</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Ben Goshow</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>

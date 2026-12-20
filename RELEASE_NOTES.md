@@ -1,5 +1,10 @@
 # Library Relay release notes
 
+## 0.4.10 · Build 15
+
+- **Recommendation chat.** Ask follow-up questions about your unread picks using a personal OpenAI API key. Preview each message before sending it. The local ranking remains available offline.
+- **Compatibility.** Apple silicon on macOS 13 or later. Follow the [local installation instructions](README.md#install-on-apple-silicon).
+
 ## 0.4.5 · Build 10
 
 - **Goodreads snapshot reconciliation.** Review missing Book IDs before replacing a local snapshot. Confirm removals or remap to an edition with a matching ISBN, title, and author. Cancel to keep the previous snapshot.

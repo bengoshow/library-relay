@@ -9,3 +9,5 @@ swiftc -module-cache-path build/modules src/Covers.swift tests/CoverChecks.swift
 build/cover-checks
 swiftc -module-cache-path build/modules src/Covers.swift src/GoogleBooks.swift tests/GoogleChecks.swift -o build/google-checks
 build/google-checks
+swiftc -module-cache-path build/modules src/RecommendationChat.swift tests/RecommendationChatChecks.swift -o "$dir/chat-checks"
+"$dir/chat-checks"
