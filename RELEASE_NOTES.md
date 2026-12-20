@@ -1,5 +1,10 @@
 # Library Relay release notes
 
+## 0.4.9 · Build 14
+
+- **Mac download candidate.** The public release build prepares a Developer ID-signed disk image for Apple silicon on macOS 13 or later. To install an approved download, quit Library Relay, open the DMG, drag the app to Applications, eject the image and launch the installed copy.
+- **Upgrades.** Back up your local library before replacing the app. This version uses manual updates. To recover, quit the app, preserve the current library folder, reinstall the previous app and restore its matching copy of `~/Library/Application Support/Library Relay`.
+
 ## 0.4.5 · Build 10
 
 - **Goodreads snapshot reconciliation.** Review missing Book IDs before replacing a local snapshot. Confirm removals or remap to an edition with a matching ISBN, title, and author. Cancel to keep the previous snapshot.

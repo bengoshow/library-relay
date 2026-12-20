@@ -1,6 +1,7 @@
 set -eu
 npx tsc
 version=$(node -p "require('./package.json').version")
+build=$(node -p "require('./package.json').macBuild")
 app="build/Library Relay.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
 swiftc -target arm64-apple-macos13.0 -parse-as-library -module-cache-path build/modules src/main.swift src/Covers.swift src/GoogleBooks.swift -o "$app/MacOS/Relay"
@@ -16,7 +17,7 @@ cat > "$app/Info.plist" <<PLIST
 <key>CFBundleExecutable</key><string>Relay</string>
 <key>CFBundleIconFile</key><string>Relay.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleVersion</key><string>$build</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Ben Goshow</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>

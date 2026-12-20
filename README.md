@@ -64,6 +64,8 @@ Older imports with detailed juvenile audience labels work immediately. For missi
 
 See the [release notes](RELEASE_NOTES.md). Quit Library Relay with Command-Q. From the repository root on macOS 13 or newer, run `npm ci` and then `bash install-mac.sh`. The installer builds and verifies the app, backs up your app and local data under `~/Library/Application Support/Library Relay Backups`, then installs to /Applications. If permissions require Finder, drag the revealed app into Applications. Keep backups private.
 
+Maintainers preparing a direct download can follow the [macOS release plan](MAC_RELEASE.md).
+
 ## Issue workflow
 
 1. Review open issues against the latest `main` and choose the smallest outstanding change with a clear way to verify it. Track bug fixes in their issues. For an idea, start a GitHub Discussion before building, with approval for the post.
