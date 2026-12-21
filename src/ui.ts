@@ -107,6 +107,78 @@ let practice: {
   explained: boolean;
 } | undefined;
 
+const practiceDot = document.createElement("span");
+practiceDot.className = "practiceDot";
+practiceDot.setAttribute("aria-hidden", "true");
+const dotRing = practiceDot.appendChild(document.createElement("span"));
+const practiceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let dotTarget: Element | null = null;
+let dotPosition: { x: number; y: number } | undefined;
+let dotFlight: Animation | undefined;
+let dotPulse: Animation | undefined;
+
+function placePracticeDot(travel = false) {
+  if (!dotTarget?.isConnected) return;
+  const inDialog = dialog.contains(dotTarget);
+  const host = inDialog ? dialog : document.body;
+  const box = dotTarget.getBoundingClientRect();
+  const x = box.right - 7;
+  const y = box.top - 7;
+  const bounds = inDialog ? dialog.getBoundingClientRect() : null;
+  if (x < 0 || x >= innerWidth || y < 0 || y >= innerHeight ||
+      (bounds && (!dialog.open || box.top < bounds.top || box.top >= bounds.bottom))) {
+    practiceDot.hidden = true;
+    dotFlight?.cancel();
+    dotPulse?.cancel();
+    return;
+  }
+
+  const attached = practiceDot.parentElement === host;
+  const wasVisible = practiceDot.isConnected && !practiceDot.hidden &&
+    (!dialog.contains(practiceDot) || dialog.open);
+  const samePosition = dotPosition?.x === x && dotPosition.y === y;
+  if (attached && wasVisible && samePosition) return;
+
+  const current = wasVisible ? practiceDot.getBoundingClientRect() : null;
+  const from = current ? { x: current.left, y: current.top } : dotPosition;
+  dotFlight?.cancel();
+  if (!attached) host.append(practiceDot);
+  practiceDot.style.left = x + "px";
+  practiceDot.style.top = y + "px";
+  practiceDot.hidden = false;
+  dotPosition = { x, y };
+
+  if (practiceMotion.matches) return;
+  const flying = travel && from && (from.x !== x || from.y !== y);
+  if (flying) {
+    dotFlight = practiceDot.animate([
+      { transform: `translate(${from.x - x}px, ${from.y - y}px)` },
+      { transform: "translate(0, 0)" },
+    ], { duration: 440, easing: "cubic-bezier(.22,.78,.28,1)" });
+  }
+  if (travel || !wasVisible) {
+    dotPulse?.cancel();
+    dotPulse = dotRing.animate([
+      { transform: "scale(.85)", opacity: .85 },
+      { transform: "scale(2.1)", opacity: 0 },
+    ], { duration: 900, delay: flying ? 440 : 0, iterations: 3, easing: "ease-out" });
+  }
+}
+
+function pointPracticeDot(target: Element | null) {
+  if (target === dotTarget) return;
+  dotTarget = target;
+  if (target) {
+    target.classList.add("practiceTarget");
+    placePracticeDot(true);
+  } else {
+    dotFlight?.cancel();
+    dotPulse?.cancel();
+    practiceDot.remove();
+    dotPosition = undefined;
+  }
+}
+
 async function sampleLibrary() {
   const sample = fresh();
   ingest(sample, (await bridge("demo"))!);
@@ -902,8 +974,6 @@ function recommendationScreen() {
 }
 function render() {
   const previousPracticeTitle = document.getElementById("practice-heading")?.textContent;
-  const previousPracticeTarget = document.querySelector("main .practiceTarget, nav .practiceTarget")
-    ?.getAttribute("data-action");
   const groups = state.loans.map((l) => ({ l, ...inspectLoan(state, l) }));
   const queue = groups.filter(
     (g) => !g.excluded && (!g.d || g.d.choice === "Defer"),
@@ -974,11 +1044,9 @@ function render() {
     // Point to a question's whole answer group so the cue does not reveal the answer.
     const cue = target ? get(`[data-action="${target}"]`) :
       guide.querySelector(".practiceActions .primary") || guide.querySelector(".practiceActions");
-    if (cue) {
-      cue.classList.add("practiceTarget");
-      if (instructionsChanged || cue.getAttribute("data-action") !== previousPracticeTarget)
-        cue.classList.add("practicePoint");
-    }
+    pointPracticeDot(cue);
+  } else {
+    pointPracticeDot(null);
   }
   if (!demo) void bridge("count", queue.length ? String(queue.length) : "");
 }
@@ -1069,7 +1137,7 @@ function review(l: Loan, i: number) {
    )}</select><select aria-label="Bucket" id="bucket">${buckets.map((k) => "<option>" + k + "</option>").join("")}</select>${btn("rule:" + i, "Preview")}</div></details>`);
   if (practice) {
     const action = m.book && approved ? "manual:" + i : "choose:" + i + ":0";
-    dialog.querySelector(`[data-action="${action}"]`)?.classList.add("practiceTarget", "practicePoint");
+    pointPracticeDot(dialog.querySelector(`[data-action="${action}"]`));
   }
 }
 let rule: Rule;
@@ -1559,7 +1627,7 @@ async function act(action: string) {
                 btn("export", "Simulate CSV submission", "primary")
               : btn("export", "Save CSV", "primary")),
         );
-        if (practice) get('dialog [data-action="export"]').classList.add("practiceTarget", "practicePoint");
+        if (practice) pointPracticeDot(get('dialog [data-action="export"]'));
         return;
       }
       case "export": {
@@ -1842,6 +1910,17 @@ async function boot() {
   dialog.addEventListener("cancel", (event) => {
     if (leaveCoverSearch()) event.preventDefault();
     if (busy) void bridge("googleCancel");
+  });
+  dialog.addEventListener("close", () => {
+    if (practice && !dialog.open)
+      pointPracticeDot(document.querySelector("main .practiceTarget, nav .practiceTarget"));
+  });
+  window.addEventListener("scroll", () => placePracticeDot(), true);
+  window.addEventListener("resize", () => placePracticeDot());
+  practiceMotion.addEventListener("change", () => {
+    dotFlight?.cancel();
+    dotPulse?.cancel();
+    placePracticeDot();
   });
   startup = (await bridge("startup")) === "on";
   render();
