@@ -50,7 +50,7 @@ xcrun stapler staple "$app"
 xcrun stapler validate "$app"
 spctl --assess --type execute "$app"
 ln -s /Applications "$work/volume/Applications"
-image="LibraryRelay-$version-$build-arm64.dmg"
+image="Relay-$version-$build-arm64.dmg"
 app_name=${app##*/}
 hdiutil create -volname "${app_name%.app}" -srcfolder "$work/volume" -fs HFS+ -format UDZO "$work/$image"
 codesign --force --timestamp --sign "$DEVELOPER_ID_APPLICATION" "$work/$image"

@@ -1,6 +1,6 @@
 # First public Mac download
 
-Ship a manual, stable download for Apple silicon Macs running macOS 13 or later. Build 14 targets the existing bundle identifier `local.libraryrelay.mac` and the existing `~/Library/Application Support/Library Relay` directory. Keep the local installer available for development. The first public candidate on this branch is **LibraryRelay-0.4.9-14-arm64.dmg**. No download URL has been published for it.
+Ship a manual, stable download for Apple silicon Macs running macOS 13 or later. Build 14 targets the existing bundle identifier `local.libraryrelay.mac` and the existing `~/Library/Application Support/Library Relay` directory. Keep the local installer available for development. The first public candidate on this branch is **Relay-0.4.9-14-arm64.dmg**. No download URL has been published for it.
 
 ## Release inputs
 
@@ -19,7 +19,7 @@ Keep the corresponding section first in RELEASE_NOTES.md. Include features, fixe
 | Scenario | Procedure and passing result |
 | --- | --- |
 | Fresh install | On a clean Apple silicon Mac on macOS 13 and again on a currently supported macOS version, obtain the candidate through a browser so quarantine applies. Verify the checksum, open the DMG, drag the app to Applications, eject the image and launch from Applications. Gatekeeper accepts it and About shows the expected version and build. |
-| Upgrade | Populate the previous version with synthetic loans, ratings, review decisions, a cover and watched source. Quit and copy the app and its Application Support folder to a private backup. Replace the app in Applications. Verify one installed copy, the same records, cover, source and launch-at-login setting. If the rename in PR #27 ships first, also follow its legacy-name migration instructions. |
+| Upgrade | Populate the previous version with synthetic loans, ratings, review decisions, a cover and watched source. Quit and copy the app and its Application Support folder to a private backup. For a legacy installation, move Library Relay.app out of Applications before dragging Relay.app into Applications. For an existing Relay installation, replace Relay.app. Verify one installed copy, the same records, cover, source and launch-at-login setting. |
 | Offline and interrupted download | Download the intact candidate before disconnecting. Check the stapled tickets and launch offline. Interrupt a separate download midway. The incomplete file must fail its checksum, and the installed app must still launch with its original data. |
 | Invalid artifact | On disposable copies, verify that a changed DMG fails comparison with the approved checksum, and that changing a signed app resource fails `codesign --verify --deep --strict`. Discard both copies. |
 | Recovery | Quit, preserve the post-upgrade data for diagnosis, then restore the previous app and its matching backed-up library. Open it and verify the synthetic decisions and source. Test before approving any build that changes the data format. |
@@ -28,7 +28,7 @@ Keep the corresponding section first in RELEASE_NOTES.md. Include features, fixe
 
 Use a separate public downloads-only GitHub repository under the maintainer's account so releasing the app does not expose private source, fixtures or project history. The proposed name is `bengoshow/library-relay-downloads`. GitHub Releases for a public repository has no separate release-hosting fee under the standard offering. Each asset must be under 2 GiB. An external host would need an HTTPS domain and a storage and bandwidth budget. [GitHub release limits](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)
 
-For approval, present the **stapled DMG filename and exact SHA-256**, source commit, target tag, candidate notes, clean-install and upgrade results, and proposed public release URL. For this candidate the proposed URL ends in `/releases/download/v0.4.9/LibraryRelay-0.4.9-14-arm64.dmg`. After acceptance and explicit release approval, tag the tested source commit, publish the same DMG and checksum with the reviewed notes, and verify the anonymous download and digest. Keep the notarization responses with the internal build record. If a release must be withdrawn, remove the download from promotion, explain recovery on the release page, and issue a newly versioned replacement.
+For approval, present the **stapled DMG filename and exact SHA-256**, source commit, target tag, candidate notes, clean-install and upgrade results, and proposed public release URL. For this candidate the proposed URL ends in `/releases/download/v0.4.9/Relay-0.4.9-14-arm64.dmg`. After acceptance and explicit release approval, tag the tested source commit, publish the same DMG and checksum with the reviewed notes, and verify the anonymous download and digest. Keep the notarization responses with the internal build record. If a release must be withdrawn, remove the download from promotion, explain recovery on the release page, and issue a newly versioned replacement.
 
 ## In-app updates after the first release
 
