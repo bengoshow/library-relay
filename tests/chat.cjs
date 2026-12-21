@@ -29,7 +29,7 @@ test("chat previews each turn and leaves the offline ranking available", async (
     });
     await page.goto(
       pathToFileURL(
-        path.resolve("build/Library Relay.app/Contents/Resources/index.html"),
+        path.resolve("build/Relay.app/Contents/Resources/index.html"),
       ).href,
     );
     const button = name => page.getByRole("button", { name, exact: true });
