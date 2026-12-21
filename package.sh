@@ -1,9 +1,9 @@
 set -eu
 npx tsc
 version=$(node -p "require('./package.json').version")
-app="build/Library Relay.app/Contents"
+app="build/Relay.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
-swiftc -target arm64-apple-macos13.0 -parse-as-library -module-cache-path build/modules src/main.swift src/Covers.swift src/GoogleBooks.swift -o "$app/MacOS/Relay"
+swiftc -target arm64-apple-macos13.0 -parse-as-library -module-cache-path build/modules src/main.swift src/RelayAboutWindow.swift src/Covers.swift src/GoogleBooks.swift -o "$app/MacOS/Relay"
 cp src/nap.svg src/poweredby.png build/app.js src/index.html src/style.css node_modules/papaparse/papaparse.min.js fixtures/demo.json "$app/Resources/"
 cp src/guide-import.jpg src/guide-exports.jpg "$app/Resources/"
 cp node_modules/papaparse/LICENSE "$app/Resources/PapaParse-License.txt"
@@ -13,7 +13,7 @@ cat > "$app/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>local.libraryrelay.mac</string>
-<key>CFBundleName</key><string>Library Relay</string>
+<key>CFBundleName</key><string>Relay</string>
 <key>CFBundleExecutable</key><string>Relay</string>
 <key>CFBundleIconFile</key><string>Relay.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
