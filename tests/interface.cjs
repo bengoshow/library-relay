@@ -23,6 +23,15 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
       file = data,
       fail = false,
       sampleUnavailable = false;
+    const practicePrint = "RELAY_PRINT:" + JSON.stringify([
+      [["Glass Lake", "Vale, Ari", "Book, 2023", "FIC VAL", "Oct 18, 2026"],
+       ["Paper Lanterns", "Meyer, Ada", "Book, 2023", "FIC MEY", "Oct 12, 2026"]],
+      [["The Weather Atlas", "Sato, Lina", "Book, 2023", "FIC SAT", "Oct 4, 2026"],
+       ["Juniper Bridge", "Rios, Mar", "Book, 2023", "FIC RIO", "Sep 27, 2026"]],
+      [["The Orchard Ledger", "Dane, Kit", "Book, 2023", "MYS DAN", "Sep 14, 2026"],
+       ["A Room for Clouds", "Lo, Tess", "Book, 2023", "FIC LO", "Sep 2, 2026"]],
+    ].map((rows) => ["INDY_TABLE:" + JSON.stringify(rows)]));
+    const practiceSelections = [null, "INCOMPLETE_SAMPLE_PDFS", practicePrint];
     let candidates = "title,author\nAutumn Constellations,Elin Tarrow\nAutumn Constellations,Elin Tarrow";
     const catalogOpened = [];
     let catalogFails = false;
@@ -97,6 +106,7 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
       if (op === "changed") return "yes";
       if (op === "goodreads") return gr;
       if (op === "library" || op === "sync") return file;
+      if (op === "practiceHistoryFiles") return practiceSelections.shift();
       if (op === "candidateFile") return candidates;
       if (op === "demo") {
         if (sampleUnavailable) throw Error("Missing sample data");
@@ -151,6 +161,39 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await page.waitForSelector("h1");
     assert.match(await text(), /From returns/);
     await shot("welcome");
+    await click("imports");
+    await page.locator('[data-action="practiceBorrowing"]').press("Enter");
+    await page.waitForSelector("#practice-heading:focus");
+    await page.setViewportSize({ width: 350, height: 780 });
+    assert.match(await text(), /Find the missing printout/);
+    assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+    await click("practiceGap:last");
+    assert.match(await text(), /Check the range between items 1–2 and 5–6/);
+    await click("practiceGap:middle");
+    assert.match(await text(), /Import the complete set/);
+    for (const expected of [/Ready for sample PDFs/, /Select all three PDFs/, /6 loans/i]) {
+      await click("library");
+      assert.match(await text(), expected);
+    }
+    await click("review:0");
+    assert.equal(await page.locator("dialog .practiceTarget").innerText(), "Clear date");
+    assert.equal(await page.inputValue("#date"), "2026-10-18");
+    await click("choose:0:0");
+    assert.match(await text(), /keep the unknown read date blank/);
+    await page.getByRole("button", { name: "Clear date for Glass Lake" }).press("Enter");
+    assert.equal(await page.inputValue("#date"), "");
+    assert.equal(await page.locator("#date-note").innerText(), "Date left blank");
+    await page.locator("#date").evaluate((field) => {
+      field.reportValidity = () => false;
+    });
+    assert.equal(await page.locator("dialog .practiceTarget").innerText(), "Finished");
+    await click("choose:0:0");
+    assert.match(await text(), /Six loans imported/);
+    await click("practiceExit");
+    assert.match(await text(), /From returns/);
+    assert.equal(saved, "");
+    assert.equal(out, "");
+    await page.setViewportSize({ width: 1150, height: 780 });
     await click("page:4");
     await page.setViewportSize({ width: 350, height: 780 });
     sampleUnavailable = true;

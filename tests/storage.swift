@@ -85,6 +85,15 @@ import SQLite3
     for bad in [["1/2", "1/2"], ["1/3", "2/3"], ["1/2", "missing"]] {
       if (try? verifyPrintPages(bad)) != nil { throw Failure.invalid }
     }
-    print("PDFKit, page numbering and folder selection passed")
+    let bundled = URL(fileURLWithPath: "build/Library Relay.app/Contents/Resources/borrowing-practice",
+      isDirectory: true)
+    let practicePDFs = try printouts(bundled)
+    guard practicePDFs.count == 3 else { throw Failure.invalid }
+    let extracted = try returnsInput(practicePDFs)
+    guard extracted.components(separatedBy: "INDY_TABLE:").count == 4,
+      extracted.contains("Glass Lake"), extracted.contains("The Weather Atlas"),
+      extracted.contains("A Room for Clouds"), !extracted.contains("Fictional records")
+    else { throw Failure.invalid }
+    print("PDFKit, page numbering, folder selection and bundled sample PDFs passed")
   }
 }
