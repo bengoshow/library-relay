@@ -1,4 +1,9 @@
-# Library Relay release notes
+# Relay release notes
+
+## 0.4.6 · Build 11
+
+- **Relay.** Library Relay has a shorter name. Open **About Relay…** from the menu bar book to meet Felix, the bookshop cat.
+- **Local upgrade.** The installer backs up and replaces Library Relay.app with Relay.app. Relay opens your existing local library and keeps your settings. See the [installation and recovery instructions](README.md).
 
 ## 0.4.5 · Build 10
 

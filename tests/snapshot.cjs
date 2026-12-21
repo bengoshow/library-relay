@@ -46,7 +46,7 @@ test("review Goodreads removals and remaps through Import", async () => {
     });
     await page.goto(
       pathToFileURL(
-        path.resolve("build/Library Relay.app/Contents/Resources/index.html"),
+        path.resolve("build/Relay.app/Contents/Resources/index.html"),
       ).href,
     );
     const ready = () => page.waitForSelector("body[aria-busy=false]");
