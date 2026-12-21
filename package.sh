@@ -1,4 +1,5 @@
 set -eu
+node scripts/check-release-notes.cjs
 npx tsc
 version=$(node -p "require('./package.json').version")
 app="build/Relay.app/Contents"

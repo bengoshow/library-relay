@@ -1,5 +1,9 @@
 # Relay release notes
 
+## Unreleased
+
+- Added a release-notes checklist for every pull request and a packaging check for the version and macOS build number.
+
 ## 0.4.6 · Build 11
 
 - **Relay.** Library Relay has a shorter name. Open **About Relay…** from the menu bar book to meet Felix, the bookshop cat.
