@@ -1210,22 +1210,17 @@ dialog h2:focus {
   outline: 3px solid #b65f20;
 }
 
-.practiceDot {
+.practiceCat {
   position: fixed;
   z-index: 10;
-  width: 14px;
-  height: 14px;
-  border: 2px solid #825019;
-  border-radius: 50%;
-  background: #f0b446;
+  width: 42px;
+  height: 38px;
   pointer-events: none;
 }
-.practiceDot > span {
-  position: absolute;
-  inset: -1px;
-  border: 2px solid #b57123;
-  border-radius: inherit;
-  opacity: 0;
+.practiceCat svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 1px 1px #163d3738);
 }
 .practiceActions.practiceTarget {
   width: fit-content;

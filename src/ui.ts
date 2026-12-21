@@ -107,75 +107,90 @@ let practice: {
   explained: boolean;
 } | undefined;
 
-const practiceDot = document.createElement("span");
-practiceDot.className = "practiceDot";
-practiceDot.setAttribute("aria-hidden", "true");
-const dotRing = practiceDot.appendChild(document.createElement("span"));
+const practiceCat = document.createElement("span");
+practiceCat.className = "practiceCat";
+practiceCat.setAttribute("aria-hidden", "true");
+practiceCat.innerHTML = `<svg viewBox="0 0 44 40" fill="none" aria-hidden="true">
+  <path d="M7 17 6 4a1 1 0 0 1 2-1l9 7a21 21 0 0 1 10 0l9-7a1 1 0 0 1 2 1l-1 13c3 3 4 6 3 10-1 7-8 11-18 11S5 34 4 27c-1-4 0-7 3-10Z" fill="#ee8b4c" stroke="#163d37" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="m9 7 1 8 5-4m20-4-1 8-5-4M18 10l2 6m4-6-1 6" fill="#a54a31" stroke="#a54a31" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M8 29c2-5 8-6 14-2 6-4 12-3 14 2-2 5-7 8-14 8S10 34 8 29Z" fill="#ffdbac"/>
+  <ellipse cx="15.5" cy="21" rx="4.1" ry="4.6" fill="#fff6dd" stroke="#163d37" stroke-width="1.05"/>
+  <ellipse cx="28.5" cy="21" rx="4.1" ry="4.6" fill="#fff6dd" stroke="#163d37" stroke-width="1.05"/>
+  <g class="practicePupils" fill="#163d37">
+    <circle cx="15.5" cy="21" r="1.9"/><circle cx="28.5" cy="21" r="1.9"/>
+  </g>
+  <path d="M20 27h4l-2 2-2-2Z" fill="#a54a31" stroke="#163d37" stroke-width=".85" stroke-linejoin="round"/>
+  <path d="M22 29c-1 3-3 3-4 2m4-2c1 3 3 3 4 2M10 27l-8-2m8 5-8 1m32-4 8-2m-8 5 8 1" stroke="#163d37" stroke-width="1.1" stroke-linecap="round"/>
+</svg>`;
+const practicePupils = practiceCat.querySelector(".practicePupils")!;
 const practiceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-let dotTarget: Element | null = null;
-let dotPosition: { x: number; y: number } | undefined;
-let dotFlight: Animation | undefined;
-let dotPulse: Animation | undefined;
+let practiceTarget: Element | null = null;
+let catPosition: { x: number; y: number } | undefined;
+let catFlight: Animation | undefined;
 
-function placePracticeDot(travel = false) {
-  if (!dotTarget?.isConnected) return;
-  const inDialog = dialog.contains(dotTarget);
+function aimPracticeCat(pointer?: PointerEvent) {
+  if (!practiceTarget || !practiceCat.isConnected || practiceCat.hidden) return;
+  const face = practiceCat.getBoundingClientRect();
+  const eyes = { x: face.left + face.width / 2, y: face.top + face.height * .525 };
+  const target = practiceTarget.getBoundingClientRect();
+  const nearby = pointer && !practiceMotion.matches &&
+    Math.hypot(pointer.clientX - eyes.x, pointer.clientY - eyes.y) < 145;
+  const dx = (nearby ? pointer.clientX : target.left + target.width / 2) - eyes.x;
+  const dy = (nearby ? pointer.clientY : target.top + target.height / 2) - eyes.y;
+  const scale = 1.55 / Math.max(18, Math.hypot(dx, dy));
+  practicePupils.setAttribute("transform", `translate(${dx * scale} ${dy * scale})`);
+}
+
+function placePracticeCat(travel = false) {
+  if (!practiceTarget?.isConnected) return;
+  const inDialog = dialog.contains(practiceTarget);
   const host = inDialog ? dialog : document.body;
-  const box = dotTarget.getBoundingClientRect();
-  const x = box.right - 7;
-  const y = box.top - 7;
+  const box = practiceTarget.getBoundingClientRect();
+  const x = Math.max(0, Math.min(innerWidth - 42, box.right - 27));
+  const y = Math.max(0, box.top - 28);
   const bounds = inDialog ? dialog.getBoundingClientRect() : null;
-  if (x < 0 || x >= innerWidth || y < 0 || y >= innerHeight ||
+  if (box.right < 0 || box.left >= innerWidth || box.top < 0 || box.top >= innerHeight ||
       (bounds && (!dialog.open || box.top < bounds.top || box.top >= bounds.bottom))) {
-    practiceDot.hidden = true;
-    dotFlight?.cancel();
-    dotPulse?.cancel();
+    practiceCat.hidden = true;
+    catFlight?.cancel();
     return;
   }
 
-  const attached = practiceDot.parentElement === host;
-  const wasVisible = practiceDot.isConnected && !practiceDot.hidden &&
-    (!dialog.contains(practiceDot) || dialog.open);
-  const samePosition = dotPosition?.x === x && dotPosition.y === y;
+  const attached = practiceCat.parentElement === host;
+  const wasVisible = practiceCat.isConnected && !practiceCat.hidden &&
+    (!dialog.contains(practiceCat) || dialog.open);
+  const samePosition = catPosition?.x === x && catPosition.y === y;
   if (attached && wasVisible && samePosition) return;
 
-  const current = wasVisible ? practiceDot.getBoundingClientRect() : null;
-  const from = current ? { x: current.left, y: current.top } : dotPosition;
-  dotFlight?.cancel();
-  if (!attached) host.append(practiceDot);
-  practiceDot.style.left = x + "px";
-  practiceDot.style.top = y + "px";
-  practiceDot.hidden = false;
-  dotPosition = { x, y };
+  const current = wasVisible ? practiceCat.getBoundingClientRect() : null;
+  const from = current ? { x: current.left, y: current.top } : catPosition;
+  catFlight?.cancel();
+  if (!attached) host.append(practiceCat);
+  practiceCat.style.left = x + "px";
+  practiceCat.style.top = y + "px";
+  practiceCat.hidden = false;
+  catPosition = { x, y };
+  aimPracticeCat();
 
-  if (practiceMotion.matches) return;
-  const flying = travel && from && (from.x !== x || from.y !== y);
-  if (flying) {
-    dotFlight = practiceDot.animate([
+  if (travel && from && (from.x !== x || from.y !== y) && !practiceMotion.matches) {
+    catFlight = practiceCat.animate([
       { transform: `translate(${from.x - x}px, ${from.y - y}px)` },
       { transform: "translate(0, 0)" },
     ], { duration: 440, easing: "cubic-bezier(.22,.78,.28,1)" });
-  }
-  if (travel || !wasVisible) {
-    dotPulse?.cancel();
-    dotPulse = dotRing.animate([
-      { transform: "scale(.85)", opacity: .85 },
-      { transform: "scale(2.1)", opacity: 0 },
-    ], { duration: 900, delay: flying ? 440 : 0, iterations: 3, easing: "ease-out" });
+    catFlight.onfinish = () => aimPracticeCat();
   }
 }
 
-function pointPracticeDot(target: Element | null) {
-  if (target === dotTarget) return;
-  dotTarget = target;
+function pointPracticeCat(target: Element | null) {
+  if (target === practiceTarget) return;
+  practiceTarget = target;
   if (target) {
     target.classList.add("practiceTarget");
-    placePracticeDot(true);
+    placePracticeCat(true);
   } else {
-    dotFlight?.cancel();
-    dotPulse?.cancel();
-    practiceDot.remove();
-    dotPosition = undefined;
+    catFlight?.cancel();
+    practiceCat.remove();
+    catPosition = undefined;
   }
 }
 
@@ -1044,9 +1059,9 @@ function render() {
     // Point to a question's whole answer group so the cue does not reveal the answer.
     const cue = target ? get(`[data-action="${target}"]`) :
       guide.querySelector(".practiceActions .primary") || guide.querySelector(".practiceActions");
-    pointPracticeDot(cue);
+    pointPracticeCat(cue);
   } else {
-    pointPracticeDot(null);
+    pointPracticeCat(null);
   }
   if (!demo) void bridge("count", queue.length ? String(queue.length) : "");
 }
@@ -1137,7 +1152,7 @@ function review(l: Loan, i: number) {
    )}</select><select aria-label="Bucket" id="bucket">${buckets.map((k) => "<option>" + k + "</option>").join("")}</select>${btn("rule:" + i, "Preview")}</div></details>`);
   if (practice) {
     const action = m.book && approved ? "manual:" + i : "choose:" + i + ":0";
-    pointPracticeDot(dialog.querySelector(`[data-action="${action}"]`));
+    pointPracticeCat(dialog.querySelector(`[data-action="${action}"]`));
   }
 }
 let rule: Rule;
@@ -1627,7 +1642,7 @@ async function act(action: string) {
                 btn("export", "Simulate CSV submission", "primary")
               : btn("export", "Save CSV", "primary")),
         );
-        if (practice) pointPracticeDot(get('dialog [data-action="export"]'));
+        if (practice) pointPracticeCat(get('dialog [data-action="export"]'));
         return;
       }
       case "export": {
@@ -1913,14 +1928,16 @@ async function boot() {
   });
   dialog.addEventListener("close", () => {
     if (practice && !dialog.open)
-      pointPracticeDot(document.querySelector("main .practiceTarget, nav .practiceTarget"));
+      pointPracticeCat(document.querySelector("main .practiceTarget, nav .practiceTarget"));
   });
-  window.addEventListener("scroll", () => placePracticeDot(), true);
-  window.addEventListener("resize", () => placePracticeDot());
+  window.addEventListener("scroll", () => placePracticeCat(), true);
+  window.addEventListener("resize", () => placePracticeCat());
+  document.addEventListener("pointermove", aimPracticeCat, { passive: true });
+  document.documentElement.addEventListener("pointerleave", () => aimPracticeCat());
   practiceMotion.addEventListener("change", () => {
-    dotFlight?.cancel();
-    dotPulse?.cancel();
-    placePracticeDot();
+    catFlight?.cancel();
+    placePracticeCat();
+    aimPracticeCat();
   });
   startup = (await bridge("startup")) === "on";
   render();
