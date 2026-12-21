@@ -18,7 +18,7 @@ final class RelayAboutWindow: NSWindow {
     isMovableByWindowBackground = true
     isReleasedWhenClosed = false
 
-    let credits = NSHostingView(rootView: RelayCredits { [weak self] in self?.showFelixCard() })
+    let credits = NSHostingView(rootView: RelayCredits { [weak self] in self?.showFelixFavoriteBook() })
     let document = FlippedView(frame: NSRect(origin: .zero, size: credits.fittingSize))
     credits.frame = document.bounds
     document.addSubview(credits)
@@ -114,20 +114,20 @@ final class RelayAboutWindow: NSWindow {
     playback.toolTip = "\(label) (Space)"
   }
 
-  private func showFelixCard() {
+  private func showFelixFavoriteBook() {
     guard attachedSheet == nil else { return }
     setPlaying(false)
-    let card = NSAlert()
-    card.icon = NSApp.applicationIconImage
-    card.messageText = "Felix’s library card"
-    card.informativeText = "Overdue for a nap"
-    card.addButton(withTitle: "Back to the shelves")
-    card.beginSheetModal(for: self)
+    let favoriteBook = NSAlert()
+    favoriteBook.icon = NSApp.applicationIconImage
+    favoriteBook.messageText = "Felix’s favorite book"
+    favoriteBook.informativeText = "The Mouse and the Motorcycle\nBeverly Cleary"
+    favoriteBook.addButton(withTitle: "Back to the shelves")
+    favoriteBook.beginSheetModal(for: self)
   }
 }
 
 private struct RelayCredits: View {
-  let showFelixCard: () -> Void
+  let showFelixFavoriteBook: () -> Void
 
   var body: some View {
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -135,7 +135,7 @@ private struct RelayCredits: View {
 
     VStack(spacing: 68) {
       VStack(spacing: 8) {
-        Button(action: showFelixCard) {
+        Button(action: showFelixFavoriteBook) {
           Image(nsImage: NSApp.applicationIconImage)
             .resizable()
             .aspectRatio(contentMode: .fit)
