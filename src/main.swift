@@ -172,7 +172,7 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     app.run()
   }
   var window: NSWindow!
-  private var aboutWindow: NSWindow?
+  private var aboutWindow: RelayAboutWindow?
   var view: WKWebView!
   var item: NSStatusItem!
   var pending: [URL]?
@@ -261,82 +261,9 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     NSApp.activate(ignoringOtherApps: true)
   }
   @objc private func showAbout() {
-    if let aboutWindow {
-      aboutWindow.makeKeyAndOrderFront(nil)
-      NSApp.activate(ignoringOtherApps: true)
-      return
-    }
-
-    let panel = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 340, height: 300),
-      styleMask: [.titled, .closable], backing: .buffered, defer: false
-    )
-    panel.title = "About Relay"
-    panel.isReleasedWhenClosed = false
-
-    let folio = NSButton(
-      image: NSApp.applicationIconImage, target: self, action: #selector(showFolioCard(_:)))
-    folio.isBordered = false
-    folio.imageScaling = .scaleProportionallyUpOrDown
-    folio.keyEquivalent = "f"
-    folio.keyEquivalentModifierMask = [.command, .shift]
-    folio.setAccessibilityLabel("Folio, bookshop cat")
-    folio.widthAnchor.constraint(equalToConstant: 108).isActive = true
-    folio.heightAnchor.constraint(equalToConstant: 108).isActive = true
-
-    let name = NSTextField(labelWithString: "Relay")
-    name.font = .systemFont(ofSize: 24, weight: .semibold)
-    let caption = NSTextField(labelWithString: "Folio, bookshop cat")
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-    let versionLabel = NSTextField(labelWithString: "Version \(version) (build \(build))")
-    versionLabel.textColor = .secondaryLabelColor
-    let credit = NSTextField(labelWithString: "Made with love and robots by Ben Goshow")
-    let license = NSButton(
-      title: "Third-party license…", target: self, action: #selector(showAboutLicense(_:)))
-
-    let content = NSStackView(views: [folio, caption, name, versionLabel, credit, license])
-    content.orientation = .vertical
-    content.alignment = .centerX
-    content.spacing = 6
-    content.setCustomSpacing(15, after: caption)
-    content.setCustomSpacing(15, after: versionLabel)
-    content.translatesAutoresizingMaskIntoConstraints = false
-    guard let container = panel.contentView else { return }
-    container.addSubview(content)
-    NSLayoutConstraint.activate([
-      content.centerXAnchor.constraint(equalTo: container.centerXAnchor),
-      content.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-    ])
-    folio.nextKeyView = license
-    license.nextKeyView = folio
-    panel.initialFirstResponder = folio
-    panel.center()
+    let panel = aboutWindow ?? RelayAboutWindow()
     aboutWindow = panel
-    panel.makeKeyAndOrderFront(nil)
-    NSApp.activate(ignoringOtherApps: true)
-  }
-
-  @objc private func showFolioCard(_ sender: NSButton) {
-    guard let panel = sender.window, panel.attachedSheet == nil else { return }
-    let card = NSAlert()
-    card.icon = NSApp.applicationIconImage
-    card.messageText = "Folio’s library card"
-    card.informativeText = "Overdue for a nap"
-    card.addButton(withTitle: "Back to the shelves")
-    card.beginSheetModal(for: panel)
-  }
-
-  @objc private func showAboutLicense(_ sender: NSButton) {
-    guard let panel = sender.window, panel.attachedSheet == nil,
-      let notice = Bundle.main.url(forResource: "PapaParse-License", withExtension: "txt"),
-      let license = try? String(contentsOf: notice, encoding: .utf8)
-    else { return }
-    let alert = NSAlert()
-    alert.messageText = "Papa Parse"
-    alert.informativeText = license
-    alert.addButton(withTitle: "Done")
-    alert.beginSheetModal(for: panel)
+    panel.show()
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {

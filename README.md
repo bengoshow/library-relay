@@ -1,6 +1,6 @@
 # Relay
 
-Open **build/Relay.app** on this Mac. The menu bar book opens the window again. Closing the window leaves checks running. Quit with Command-Q. Choose **About Relay…** from the menu bar book to meet Folio, the bookshop cat, and see the installed version and build.
+Open **build/Relay.app** on this Mac. The menu bar book opens the window again. Closing the window leaves checks running. Quit with Command-Q. Choose **About Relay…** from the menu bar book to meet Felix, the bookshop cat, and see the installed version and build.
 
 ## Try it in five minutes
 
