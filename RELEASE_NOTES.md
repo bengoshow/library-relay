@@ -1,8 +1,18 @@
 # Library Relay release notes
 
-## 0.4.4 · Build 9
+## 0.4.8 · Build 13
 
 - **Illustrated workflow guides.** Find step-by-step help in Import for saving and checking IndyPL borrowing-history PDFs, and in Exports for previewing a Goodreads CSV, handling existing books and rereads, and verifying with a fresh snapshot. Both guides are available in the sample library.
+- **Local upgrade.** Requires Apple silicon and macOS 13 or later. Follow the [installation and recovery instructions](README.md). The build uses ad hoc signing.
+
+## 0.4.5 · Build 10
+
+- **Goodreads snapshot reconciliation.** Review missing Book IDs before replacing a local snapshot. Confirm removals or remap to an edition with a matching ISBN, title, and author. Cancel to keep the previous snapshot.
+- **Local upgrade.** Requires Apple silicon and macOS 13 or later. Follow the [installation and recovery instructions](README.md). The build uses ad hoc signing.
+
+## 0.4.3 · Build 8
+
+- **Library catalog links.** Open the Indianapolis Public Library catalog from a Recommendation card to check availability. Each card shows whether it opens a catalog record, searches by ISBN, or searches by title and author across formats. Recommendations still work offline.
 - **Local upgrade.** Requires Apple silicon and macOS 13 or later. Follow the [installation and recovery instructions](README.md). The build uses ad hoc signing.
 
 ## 0.4.2 · Build 7

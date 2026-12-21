@@ -17,7 +17,7 @@ cat > "$app/Info.plist" <<PLIST
 <key>CFBundleExecutable</key><string>Relay</string>
 <key>CFBundleIconFile</key><string>Relay.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>9</string>
+<key>CFBundleVersion</key><string>13</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Ben Goshow</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
