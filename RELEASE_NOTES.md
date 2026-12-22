@@ -4,6 +4,13 @@
 
 - **Mac download candidate.** The public release build prepares a Developer ID-signed disk image for Apple silicon on macOS 13 or later. To install an approved download, quit the installed app, open the DMG, drag Relay.app to Applications, eject the image and launch the installed copy.
 - **Upgrades.** Back up your local library before upgrading. If upgrading from Library Relay.app, move the old app out of Applications first. This version uses manual updates. To recover, quit the app, preserve the current library folder, reinstall the previous app and restore its matching copy of `~/Library/Application Support/Library Relay`.
+- **Goodreads practice.** Follow Felix through reviewing two sample books, checking the export preview, and verifying a submission against sample snapshots. Practice keeps your library unchanged.
+- Added a release-notes checklist for every pull request and a packaging check for the version and macOS build number.
+
+## 0.4.8 · Build 13
+
+- **Illustrated workflow guides.** Find step-by-step help in Import for saving and checking IndyPL borrowing-history PDFs, and in Exports for previewing a Goodreads CSV, handling existing books and rereads, and verifying with a fresh snapshot. Both guides are available in the sample library.
+- **Local upgrade.** Requires Apple silicon and macOS 13 or later. Follow the [installation and recovery instructions](README.md). The build uses ad hoc signing.
 
 ## 0.4.6 · Build 11
 

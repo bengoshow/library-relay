@@ -7,6 +7,7 @@
     "build": "bash package.sh",
     "release:dmg": "bash scripts/build-dmg.sh",
     "check": "tsc --noEmit && eslint src",
+    "check:release-notes": "node scripts/check-release-notes.cjs",
     "test": "npm run build && bash tests/native.sh && node --test tests/*.cjs",
     "unit": "tsc && node --test tests/relay.cjs"
   },
