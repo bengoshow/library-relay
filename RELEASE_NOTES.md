@@ -4,6 +4,7 @@
 
 - **Local backups.** Back up records, saved covers, and source settings from Settings → Data & recovery. Preview a backup before restoring it. A private recovery copy preserves the library it replaces.
 - **Compatibility.** Apple silicon on macOS 13 or later. Follow the [local installation instructions](README.md#install-on-apple-silicon). Restore accepts Relay backup files up to 256 MiB.
+- **Borrowing history practice.** Follow Felix from spotting a missing printout to selecting three sample PDFs and reviewing a loan with an unknown read date. Practice uses Relay’s real import and review controls and keeps your library unchanged.
 - **Goodreads practice.** Follow Felix through reviewing two sample books, checking the export preview, and verifying a submission against sample snapshots. Practice keeps your library unchanged.
 - Added a release-notes checklist for every pull request and a packaging check for the version and macOS build number.
 
