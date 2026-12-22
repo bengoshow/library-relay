@@ -415,14 +415,28 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
         return
       case "load": out = try stored("state")
       case "demo": out = try readFile(Bundle.main.url(forResource: "demo", withExtension: "json")!)
-      case "library", "historyFiles", "goodreads", "candidateFile":
-        let returns = op == "library" || op == "historyFiles"
+      case "library", "historyFiles", "goodreads", "candidateFile", "practiceHistoryFiles":
+        let sample = op == "practiceHistoryFiles"
+        let returns = op == "library" || op == "historyFiles" || sample
         let panel = NSOpenPanel()
         panel.allowedContentTypes =
-          returns ? [.pdf, .json, .commaSeparatedText] : [.commaSeparatedText]
+          sample ? [.pdf] : returns ? [.pdf, .json, .commaSeparatedText] : [.commaSeparatedText]
         panel.allowsMultipleSelection = returns
+        var sampleFiles: [URL] = []
+        if sample {
+          guard let resources = Bundle.main.resourceURL else { throw Failure.invalid }
+          let folder = resources.appendingPathComponent("borrowing-practice", isDirectory: true)
+          sampleFiles = try printouts(folder)
+          guard sampleFiles.count == 3 else { throw Failure.invalid }
+          panel.directoryURL = folder
+          panel.message = "Select all three bundled Borrowing History PDFs for the walkthrough."
+        }
         if panel.runModal() == .OK, let file = panel.url {
-          if returns {
+          if sample {
+            let selected = Set(panel.urls.map { $0.resolvingSymlinksInPath().path })
+            let bundled = Set(sampleFiles.map { $0.resolvingSymlinksInPath().path })
+            out = selected == bundled ? try returnsInput(sampleFiles) : "INCOMPLETE_SAMPLE_PDFS"
+          } else if returns {
             out = try returnsInput(panel.urls)
             if op == "library" { pending = panel.urls }
           } else {
