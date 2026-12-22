@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Goodreads practice.** Follow Felix through reviewing two sample books, checking the export preview, and verifying a submission against sample snapshots. Practice keeps your library unchanged.
 - Added a release-notes checklist for every pull request and a packaging check for the version and macOS build number.
 
 ## 0.4.8 · Build 13
