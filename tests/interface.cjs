@@ -152,7 +152,7 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     });
     await page.goto(
       require("node:url").pathToFileURL(
-        path.resolve("build/Library Relay.app/Contents/Resources/index.html"),
+        path.resolve("build/Relay.app/Contents/Resources/index.html"),
       ).href,
     );
     await page.waitForSelector(".loading");

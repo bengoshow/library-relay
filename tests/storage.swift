@@ -85,7 +85,7 @@ import SQLite3
     for bad in [["1/2", "1/2"], ["1/3", "2/3"], ["1/2", "missing"]] {
       if (try? verifyPrintPages(bad)) != nil { throw Failure.invalid }
     }
-    let bundled = URL(fileURLWithPath: "build/Library Relay.app/Contents/Resources/borrowing-practice",
+    let bundled = URL(fileURLWithPath: "build/Relay.app/Contents/Resources/borrowing-practice",
       isDirectory: true)
     let practicePDFs = try printouts(bundled)
     guard practicePDFs.count == 3 else { throw Failure.invalid }

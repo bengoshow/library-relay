@@ -55,8 +55,8 @@ const importGuide = `<details class="workflowGuide">
     <img src="guide-import.jpg" alt="" width="440" height="440">
     <ol>
       <li>In <strong>Overview</strong>, choose <strong>Open borrowing history</strong> and sign in to IndyPL in your browser.</li>
-      <li>Print the first 50-item view using <strong>Print → Save as PDF</strong>. Go to the next view in your browser and repeat. Use names such as <strong>Borrowing History 01.pdf</strong> and <strong>Borrowing History 02.pdf</strong>. Check that the item ranges in your PDFs follow each other without gaps. Library Relay can check a PDF’s page count but cannot detect a missing browser view.</li>
-      <li>Choose <strong>Import returns</strong> and select the PDFs together. To have Library Relay reread the files as they change, put them in one folder and use <strong>Settings → Watch PDF folder</strong> instead.</li>
+      <li>Print the first 50-item view using <strong>Print → Save as PDF</strong>. Go to the next view in your browser and repeat. Use names such as <strong>Borrowing History 01.pdf</strong> and <strong>Borrowing History 02.pdf</strong>. Check that the item ranges in your PDFs follow each other without gaps. Relay can check a PDF’s page count but cannot detect a missing browser view.</li>
+      <li>Choose <strong>Import returns</strong> and select the PDFs together. To have Relay reread the files as they change, put them in one folder and use <strong>Settings → Watch PDF folder</strong> instead.</li>
       <li>Open <strong>Review</strong> and check the titles and dates. If a printout only shows a checkout date, leave the return date unknown. When you finish a book, enter the date you actually read it or use <strong>Clear date</strong> if you’re unsure.</li>
     </ol>
   </div>
@@ -66,9 +66,9 @@ const exportGuide = `<details class="workflowGuide">
   <div class="workflowGuideBody">
     <img src="guide-exports.jpg" alt="" width="440" height="440">
     <ol>
-      <li>Choose <strong>Open import page</strong> and use Goodreads’ <strong>Export Library</strong> control. Back in Library Relay, choose <strong>Import → Import Goodreads</strong> and select the complete snapshot before preparing a new batch.</li>
+      <li>Choose <strong>Open import page</strong> and use Goodreads’ <strong>Export Library</strong> control. Back in Relay, choose <strong>Import → Import Goodreads</strong> and select the complete snapshot before preparing a new batch.</li>
       <li>In <strong>Review</strong>, check the edition and set the rating and date you want to use, then mark the book <strong>Finished</strong>. In <strong>Exports</strong>, choose <strong>Export approved</strong> and check every row in the manifest before choosing <strong>Save CSV</strong>.</li>
-      <li>For new books, use <strong>Open import page</strong> to send only the CSV you approved. In Goodreads, verify the edition, read shelf, rating, date read and any requested shelf. For an existing book or reread, open the matched book and edit it or record the reread in Goodreads. Then use <strong>Details → Record manual submission</strong> in Library Relay.</li>
+      <li>For new books, use <strong>Open import page</strong> to send only the CSV you approved. In Goodreads, verify the edition, read shelf, rating, date read and any requested shelf. For an existing book or reread, open the matched book and edit it or record the reread in Goodreads. Then use <strong>Details → Record manual submission</strong> in Relay.</li>
       <li>Download a fresh complete snapshot, then choose <strong>Import → Import Goodreads</strong> again. In <strong>Exports</strong>, look for <strong>Verified</strong> or open <strong>Details</strong> to check any mismatch.</li>
     </ol>
   </div>
@@ -324,7 +324,7 @@ function popup(content: string) {
   notice("");
   dialog.setAttribute(
     "aria-label",
-    dialog.querySelector("h2")?.textContent || "Library Relay",
+    dialog.querySelector("h2")?.textContent || "Relay",
   );
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -1126,7 +1126,7 @@ function render() {
     : importing + (demo ? btn("demo", "Exit demo", "primary") : "");
   const summary = `<div class="sources"><section><div class="row"><h3>IndyPL</h3>${btn("indy", "Open borrowing history", "link")}</div><p>${state.folder ? "Watching IndyPL PDFs" : state.source ? "Local file connected" : demo ? "Sample returns" : "Import printed PDFs, CSV or JSON"} · ${groups.length} loans</p><small>Last check ${stamp(state.last)} · Next ${stamp(due(state))}</small></section><section><div class="row"><h3>Goodreads</h3>${btn("gr", "Open import / export", "link")}</div><p>${state.books.length} books · ${state.snapshot ? "Snapshot " + stamp(state.snapshot) : "Awaiting CSV"}</p>${state.snapshot ? ["read", "to-read", "currently-reading"].map((s) => '<span class="tag">' + state.books.filter((b) => b["Exclusive Shelf"] === s).length + " " + s + "</span> ").join("") : ""}</section></div>`;
   get("#app").innerHTML =
-    `<aside><div class="brand">${'<svg aria-hidden="true" viewBox="0 0 40 40"><rect x="3" y="10" width="8" height="26" rx="2" fill="#c95436"/><rect x="13" y="4" width="9" height="32" rx="2" fill="#226050"/><path d="M23 12l8-3 8 24-8 3Z" fill="#eba530"/><path d="M5 16h4m6 13h5m-5 3h5m8-15 3-1" stroke="white" stroke-width="2"/></svg>'}Library Relay</div><nav>${sections.map((s, i) => practice && i !== 1 && (borrowing || i !== 4) ? "" : btn("page:" + i, icon(paths[i]) + s + (i === 1 ? "<b>" + queue.length + "</b>" : ""), page === i ? "active" : "").replace("<button ", page === i ? '<button aria-current="page" ' : "<button ")).join("")}</nav><small>● &nbsp; ${demo ? "Demo · in memory" : "Stored on this Mac"}</small>${practice ? "" : btn("sync", icon("M4 11a8 8 0 1 1 1 6M4 4v7h7"), "link").replace("</button>", "Sync now</button>")}</aside>
+    `<aside><div class="brand">${'<svg aria-hidden="true" viewBox="0 0 40 40"><rect x="3" y="10" width="8" height="26" rx="2" fill="#c95436"/><rect x="13" y="4" width="9" height="32" rx="2" fill="#226050"/><path d="M23 12l8-3 8 24-8 3Z" fill="#eba530"/><path d="M5 16h4m6 13h5m-5 3h5m8-15 3-1" stroke="white" stroke-width="2"/></svg>'}Relay</div><nav>${sections.map((s, i) => practice && i !== 1 && (borrowing || i !== 4) ? "" : btn("page:" + i, icon(paths[i]) + s + (i === 1 ? "<b>" + queue.length + "</b>" : ""), page === i ? "active" : "").replace("<button ", page === i ? '<button aria-current="page" ' : "<button ")).join("")}</nav><small>● &nbsp; ${demo ? "Demo · in memory" : "Stored on this Mac"}</small>${practice ? "" : btn("sync", icon("M4 11a8 8 0 1 1 1 6M4 4v7h7"), "link").replace("</button>", "Sync now</button>")}</aside>
  <main><header><div>${demo ? '<div class="eyebrow">Sample library · unsaved</div>' : ""}<h1>${sections[page]}</h1></div><div class="actions">${controls}</div></header>
  ${practiceHint()}
  ${state.failures ? '<p class="tag warn">Check failed. Last successful import preserved. See Settings.</p>' : ""}
