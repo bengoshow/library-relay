@@ -383,6 +383,38 @@ summary {
 details.panel summary {
   font: 21px var(--serif);
 }
+.workflowGuide {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.workflowGuideBody {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  margin-top: 12px;
+}
+.workflowGuideBody img {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+.workflowGuideBody ol {
+  margin: 0;
+  padding-inline-start: 1.35rem;
+}
+.workflowGuideBody li + li {
+  margin-top: 0.6rem;
+}
+@media (max-width: 550px) {
+  .workflowGuideBody {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .workflowGuideBody img {
+    width: 88px;
+  }
+}
 .toolbar {
   margin: 22px 0;
 }
@@ -1178,4 +1210,77 @@ dialog h2:focus {
   width: 100%;
   font: inherit;
   margin: .5rem 0;
+}
+
+.practiceGuide {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+  background: #fcf5e7;
+}
+.practiceGuide img {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+.practiceGuide .eyebrow {
+  margin: 0 0 6px;
+}
+.practiceGuide h2 {
+  scroll-margin-top: 24px;
+}
+.practiceGuide .actions {
+  margin-bottom: 0;
+}
+@media (max-width: 550px) {
+  .practiceGuide {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .practiceGuide img {
+    width: 76px;
+  }
+}
+.practiceTarget {
+  outline: 2px solid #97601c;
+  outline-offset: 3px;
+}
+.practiceTarget:focus-visible {
+  outline: 3px solid #b65f20;
+}
+
+.practiceCat {
+  position: fixed;
+  z-index: 10;
+  width: 42px;
+  height: 38px;
+  pointer-events: none;
+}
+.practiceCat svg {
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 1px 1px #163d3738);
+}
+.practiceActions.practiceTarget {
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px;
+  border-radius: 10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .practiceArrival h2 {
+    animation: practice-type-on 320ms steps(18, end);
+  }
+  .practiceArrival #practice-instruction {
+    animation: practice-instruction-in 280ms ease-out;
+  }
+}
+@keyframes practice-type-on {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+@keyframes practice-instruction-in {
+  from { opacity: 0.35; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
