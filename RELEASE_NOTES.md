@@ -1,5 +1,9 @@
 # Relay release notes
 
+## Unreleased
+
+- Added a release-notes checklist for every pull request and a packaging check for the version and macOS build number.
+
 ## 0.4.8 · Build 13
 
 - **Illustrated workflow guides.** Find step-by-step help in Import for saving and checking IndyPL borrowing-history PDFs, and in Exports for previewing a Goodreads CSV, handling existing books and rereads, and verifying with a fresh snapshot. Both guides are available in the sample library.
