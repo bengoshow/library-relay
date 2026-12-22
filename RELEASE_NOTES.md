@@ -1,9 +1,13 @@
 # Relay release notes
 
+## Unreleased
+
+- **Goodreads practice.** Follow Felix through reviewing two sample books, checking the export preview, and verifying a submission against sample snapshots. Practice keeps your library unchanged.
+- Added a release-notes checklist for every pull request and a packaging check for the version and macOS build number.
+
 ## 0.4.8 · Build 13
 
 - **Illustrated workflow guides.** Find step-by-step help in Import for saving and checking IndyPL borrowing-history PDFs, and in Exports for previewing a Goodreads CSV, handling existing books and rereads, and verifying with a fresh snapshot. Both guides are available in the sample library.
-- **Goodreads practice.** Choose **Practice with sample books** in Exports to rehearse a submission and verify it against a sample Goodreads snapshot. Practice keeps your library unchanged.
 - **Local upgrade.** Requires Apple silicon and macOS 13 or later. Follow the [installation and recovery instructions](README.md). The build uses ad hoc signing.
 
 ## 0.4.6 · Build 11
