@@ -7,6 +7,7 @@ build/
 *.profile
 private/
 *.pdf
+!/fixtures/borrowing-practice/*.pdf
 *.html.bak
 profiles/
 /exports/
