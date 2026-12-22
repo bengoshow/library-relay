@@ -1,9 +1,16 @@
 # Relay release notes
 
-## 0.4.7 · Build 12
+## 0.4.11 · Build 16
 
 - **Local backups.** Back up records, saved covers, and source settings from Settings → Data & recovery. Preview a backup before restoring it. A private recovery copy preserves the library it replaces.
 - **Compatibility.** Apple silicon on macOS 13 or later. Follow the [local installation instructions](README.md#install-on-apple-silicon). Restore accepts Relay backup files up to 256 MiB.
+- **Goodreads practice.** Follow Felix through reviewing two sample books, checking the export preview, and verifying a submission against sample snapshots. Practice keeps your library unchanged.
+- Added a release-notes checklist for every pull request and a packaging check for the version and macOS build number.
+
+## 0.4.8 · Build 13
+
+- **Illustrated workflow guides.** Find step-by-step help in Import for saving and checking IndyPL borrowing-history PDFs, and in Exports for previewing a Goodreads CSV, handling existing books and rereads, and verifying with a fresh snapshot. Both guides are available in the sample library.
+- **Local upgrade.** Requires Apple silicon and macOS 13 or later. Follow the [installation and recovery instructions](README.md). The build uses ad hoc signing.
 
 ## 0.4.6 · Build 11
 
