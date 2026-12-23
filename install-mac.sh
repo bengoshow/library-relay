@@ -11,7 +11,7 @@ dest="$applications/Relay.app"
 legacy="$applications/Library Relay.app"
 bundle=local.libraryrelay.mac
 version=$(node -p "require('./package.json').version")
-build=13
+build=15
 check_quit() {
   if pgrep -x Relay >/dev/null; then fail "Quit Relay with Command-Q, then retry."; fi
 }

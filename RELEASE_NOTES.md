@@ -1,7 +1,9 @@
 # Relay release notes
 
-## Unreleased
+## 0.4.10 · Build 15
 
+- **Recommendation chat.** Ask follow-up questions about your unread picks using a personal OpenAI API key. Preview each message before sending it. The local ranking remains available offline.
+- **Compatibility.** Apple silicon on macOS 13 or later. Follow the [local installation instructions](README.md#install-on-apple-silicon).
 - **Borrowing history practice.** Follow Felix from spotting a missing printout to selecting three sample PDFs and reviewing a loan with an unknown read date. Practice uses Relay’s real import and review controls and keeps your library unchanged.
 - **Goodreads practice.** Follow Felix through reviewing two sample books, checking the export preview, and verifying a submission against sample snapshots. Practice keeps your library unchanged.
 - Added a release-notes checklist for every pull request and a packaging check for the version and macOS build number.

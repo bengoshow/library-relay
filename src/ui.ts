@@ -309,9 +309,9 @@ function importPracticeSnapshot(matching: boolean) {
 
 function notice(message: string) {
   clearTimeout(timer);
-  get("[role=status]").textContent = message;
+  get("body > [role=status]").textContent = message;
   timer = window.setTimeout(
-    () => (get("[role=status]").textContent = ""),
+    () => (get("body > [role=status]").textContent = ""),
     5500,
   );
 }
@@ -1065,6 +1065,107 @@ function recommendationCatalog(book: Loan, editionISBN: string) {
       (book.format ? " (" + book.format + " suggested)" : "");
   return { url: indyCatalog + "/v2/search?" + search, label };
 }
+type ChatBook = {
+  id: number; title: string; author: string; format: string; series: string; subjects: string;
+};
+type ChatTurn = { question: string; answer: string; picks: number[] };
+type ChatContext = { candidates: ChatBook[]; conversation: ChatTurn[]; question: string };
+
+let readingChat: {
+  candidates: ChatBook[];
+  turns: ChatTurn[];
+  hasKey: boolean;
+  preview?: ChatContext;
+  draft: string;
+  sending: boolean;
+} | undefined;
+
+function chatDialog(message = "") {
+  const chat = readingChat;
+  if (!chat) return;
+  const turns = chat.turns.map(turn => {
+    const books = turn.picks.map(id => chat.candidates[id - 1]);
+    return `<section class="chatTurn"><strong>You</strong><p>${esc(turn.question)}</p>
+      <strong>Reading advisor</strong><p>${esc(turn.answer)}</p>
+      ${books.length ? "<ol>" + books.map(b => "<li>" + esc(b.title) +
+        " · local rank " + b.id + "</li>").join("") + "</ol>" : ""}</section>`;
+  }).join("");
+  let controls: string;
+  if (chat.sending) controls = '<p role="status">Waiting for OpenAI…</p>';
+  else if (chat.preview) controls = `<h3>Review what OpenAI will receive</h3>
+    <pre class="chatPayload">${esc(JSON.stringify(chat.preview, null, 2))}</pre>
+    <p>Sending uses your OpenAI project’s API balance.</p>
+    ${btn("chatSend", "Send to OpenAI", "primary")} ${btn("chatEdit", "Edit message")}`;
+  else controls = `<p>Ask about this Mac’s top unread picks. Relay sends the book fields you preview and up to four recent exchanges to OpenAI.</p>
+    ${chat.hasKey ? btn("chatClear", "Forget API key", "link") : btn("chatKey", "Enter OpenAI API key…")}
+    ${chat.candidates.length ? `<label for="chatQuestion">Your question</label>
+    <textarea id="chatQuestion" rows="3" maxlength="1000" placeholder="Which of these fits my interest in…?">${esc(chat.draft)}</textarea>
+    ${chat.hasKey ? btn("chatPreview", "Preview message", "primary") : ""}` : "<p>Add unread picks to start a conversation.</p>"}`;
+  popup(`<h2>Recommendation chat</h2>${turns}${message ? '<p role="status">' + esc(message) + "</p>" : ""}${controls}`);
+  if (!chat.sending && !chat.preview && chat.hasKey) get("#chatQuestion")?.focus();
+}
+
+async function chatAction(cmd: string) {
+  if (demo) return;
+  if (cmd === "chatOpen") {
+    const field = (v: string | undefined) => Array.from(v || "").slice(0, 400).join("");
+    const picks = recommendations(state).picks;
+    readingChat = {
+      candidates: picks.map(({ book }, index) => ({
+        id: index + 1, title: field(book.title), author: field(book.author),
+        format: field(book.format), series: field(book.series), subjects: field(book.subjects),
+      })),
+      turns: [], hasKey: (await bridge("chatStatus")) === "on", draft: "", sending: false,
+    };
+    chatDialog();
+    return;
+  }
+  const chat = readingChat;
+  if (!chat || !dialog.open) return;
+  if (cmd === "chatPreview" || cmd === "chatKey") chat.draft = get("#chatQuestion") ? val("chatQuestion").trim() : "";
+  if (cmd === "chatKey") {
+    const status = await bridge("chatKey");
+    chat.hasKey = status === "on";
+    chatDialog(status === "invalid" ? "Enter a valid project key." : "");
+  } else if (cmd === "chatClear") {
+    await bridge("chatClear");
+    chat.hasKey = false;
+    chat.turns = [];
+    chat.draft = "";
+    chatDialog("Key and conversation cleared.");
+  } else if (cmd === "chatPreview" && chat.hasKey) {
+    if (!chat.draft) return chatDialog("Enter a question first.");
+    chat.preview = { candidates: chat.candidates, conversation: chat.turns.slice(-4), question: chat.draft };
+    chatDialog();
+  } else if (cmd === "chatEdit") {
+    chat.preview = undefined;
+    chatDialog();
+  } else if (cmd === "chatSend" && chat.preview && chat.hasKey) {
+    const context = chat.preview;
+    chat.preview = undefined;
+    chat.sending = true;
+    chatDialog();
+    let message = "";
+    try {
+      const raw = await bridge("chatSend", JSON.stringify(context));
+      if (raw === "key") message = "OpenAI rejected the key or model access. Check the project key.";
+      else if (raw === "quota") message = "OpenAI reported a quota or rate limit. Check your API billing or try later.";
+      else if (raw === "unavailable") message = "OpenAI is unavailable. Check your connection and try again.";
+      else {
+        const reply = JSON.parse(raw || "");
+        if (typeof reply.answer !== "string" || !reply.answer.trim() || reply.answer.length > 4800 ||
+          !Array.isArray(reply.picks) || new Set(reply.picks).size !== reply.picks.length ||
+          !reply.picks.every((id: number) => Number.isInteger(id) && id >= 1 && id <= context.candidates.length))
+          throw Error("Invalid recommendation");
+        chat.turns.push({ question: context.question, answer: reply.answer, picks: reply.picks });
+        chat.draft = "";
+      }
+    } catch { message = "No usable recommendation received. Your offline picks are available."; }
+    chat.sending = false;
+    if (readingChat === chat && dialog.open) chatDialog(message);
+  }
+}
+
 let candidatePreview: ReturnType<typeof previewCandidates> | undefined;
 let visiblePicks: (ReturnType<typeof recommendations>["picks"][number] & {
   lookup: ReturnType<typeof recommendationCatalog>;
@@ -1076,7 +1177,7 @@ function recommendationScreen() {
     lookup: recommendationCatalog(pick.book, pick.editionISBN),
   }));
   const dismissed = state.dismissed || [];
-  return `<div class="recToolbar"><div class="actions">${btn("candidateFile", "Import local book list", "primary")}${btn("evaluatePicks", "Check ranking", "link")}</div>
+  return `<div class="recToolbar"><div class="actions">${btn("candidateFile", "Import local book list", "primary")}${btn("evaluatePicks", "Check ranking", "link")}${demo ? "" : btn("chatOpen", "Recommendation chat…")}</div>
   <details><summary>Book list format</summary><p>Use a CSV with title and author. Optional columns include ISBN, series, subjects, format, catalogId and recordUrl.</p></details></div>
   ${visiblePicks.length ? `<div class="recShelf">${visiblePicks.map(({ book, reason, source, lookup }, index) => `
     <article class="recPick">
@@ -1296,6 +1397,12 @@ async function act(action: string) {
     await bridge("googleCancel");
     return;
   }
+  if (action === "close" && readingChat?.sending) {
+    readingChat = undefined;
+    dialog.close();
+    await bridge("chatCancel");
+    return;
+  }
   if (busy) return;
   const [cmd, id, n] = action.split(":"),
     i = Number(id),
@@ -1326,6 +1433,10 @@ async function act(action: string) {
         date: val("date"),
         estimate: get("#date").dataset.estimate || "",
       };
+    }
+    if (cmd.startsWith("chat")) {
+      await chatAction(cmd);
+      return;
     }
     if (cmd.startsWith("google")) {
       await googleAction(cmd, id, n);
@@ -2156,7 +2267,9 @@ async function boot() {
   await reloadCovers();
   googleEnabled = (await bridge("googleStatus")) === "on";
   document.addEventListener("visibilitychange", expireGoogle);
+  dialog.addEventListener("close", () => { readingChat = undefined; });
   dialog.addEventListener("cancel", (event) => {
+    if (readingChat?.sending) void bridge("chatCancel");
     snapshotPreview = undefined;
     if (leaveCoverSearch()) event.preventDefault();
     if (busy) void bridge("googleCancel");

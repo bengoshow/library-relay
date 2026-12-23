@@ -10,6 +10,12 @@ On an empty loan list, use **Try sample library**. In **Review → Batch review*
 
 Open **Recommendations** to see up to five unread picks from your Goodreads to-read shelf and local book list. Each pick shows its source and the read that helped it rank. Use **Import local book list** with a CSV containing title and author. Optional ISBN, series, subjects and format columns help identify editions and match related books. Include `recordUrl` or `catalogId` if you know the IndyPL record. **Open in library catalog** opens that record or searches by ISBN or title and author in your browser. Check the lookup label on the card and confirm format and availability in the catalog. Saved covers appear automatically. **Add cover** lets you choose local artwork for an illustrated placeholder. Dismiss and restore picks on the same screen. Ranking and cover storage work offline.
 
+### Recommendation chat
+
+In **Recommendations → Recommendation chat…**, enter your OpenAI project API key in the secure Mac prompt. Ask the reading advisor to compare the current picks or refine a suggestion. Review the candidate titles, authors, formats, series, subjects, question and recent conversation, then choose **Send to OpenAI**. Responses show the suggested books alongside their local ranks. Avoid putting private information in your question.
+
+Chat uses OpenAI’s GPT-4.1 mini API and bills your API project separately from a ChatGPT subscription. Relay keeps the key in memory until you forget it, reset the library, or quit. Closing the chat clears the conversation. Local recommendations work without a key or connection.
+
 ## Your library
 
 1. Sign in yourself in your default browser. Relay does not receive passwords, cookies or session data. [Export your Goodreads library](https://www.goodreads.com/review/import) and use **Import → Import Goodreads**. Reimport a complete snapshot after any changes. If any previous Book IDs are missing, review the totals and each missing book. Confirm a removal or accept a suggested remap for a matching edition. Cancel and download a fresh export if you think the CSV is incomplete. Your previous snapshot stays in place until you apply the replacement.
