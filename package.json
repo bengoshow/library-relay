@@ -1,9 +1,11 @@
 {
   "name": "library-relay",
-  "version": "0.4.8",
+  "version": "0.4.9",
+  "macBuild": 14,
   "private": true,
   "scripts": {
     "build": "bash package.sh",
+    "release:dmg": "bash scripts/build-dmg.sh",
     "check": "tsc --noEmit && eslint src",
     "check:release-notes": "node scripts/check-release-notes.cjs",
     "test": "npm run build && bash tests/native.sh && node --test tests/*.cjs",

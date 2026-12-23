@@ -66,6 +66,8 @@ See the [release notes](RELEASE_NOTES.md). Quit the app with Command-Q. From the
 
 To roll back an upgrade, quit Relay, move it out of Applications, and copy the previous app from the installer’s backup folder into Applications. If you also need to restore the library, follow the backup and restore instructions above.
 
+Maintainers preparing a direct download can follow the [macOS release plan](MAC_RELEASE.md).
+
 ## Issue workflow
 
 1. Review open issues against the latest `main` and choose the smallest outstanding change with a clear way to verify it. Track bug fixes in their issues. For an idea, start a GitHub Discussion before building, with approval for the post.

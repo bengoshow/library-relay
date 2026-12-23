@@ -1,7 +1,9 @@
 # Relay release notes
 
-## Unreleased
+## 0.4.9 · Build 14
 
+- **Mac download candidate.** The public release build prepares a Developer ID-signed disk image for Apple silicon on macOS 13 or later. To install an approved download, quit the installed app, open the DMG, drag Relay.app to Applications, eject the image and launch the installed copy.
+- **Upgrades.** Back up your local library before upgrading. If upgrading from Library Relay.app, move the old app out of Applications first. This version uses manual updates. To recover, quit the app, preserve the current library folder, reinstall the previous app and restore its matching copy of `~/Library/Application Support/Library Relay`.
 - **Borrowing history practice.** Follow Felix from spotting a missing printout to selecting three sample PDFs and reviewing a loan with an unknown read date. Practice uses Relay’s real import and review controls and keeps your library unchanged.
 - **Goodreads practice.** Follow Felix through reviewing two sample books, checking the export preview, and verifying a submission against sample snapshots. Practice keeps your library unchanged.
 - Added a release-notes checklist for every pull request and a packaging check for the version and macOS build number.

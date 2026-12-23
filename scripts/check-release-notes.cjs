@@ -7,10 +7,10 @@ function fail(message) {
 }
 
 const notesPath = 'RELEASE_NOTES.md';
-const { version } = require('../package.json');
-const packaging = readFileSync('package.sh', 'utf8');
-const build = packaging.match(/<key>CFBundleVersion<\/key><string>(\d+)<\/string>/)?.[1];
-if (!build) fail('Could not read CFBundleVersion from package.sh.');
+const { version, macBuild: build } = require('../package.json');
+if (!Number.isInteger(build) || build < 1 || build > 9999) {
+  fail('Set macBuild in package.json to an integer from 1 to 9999.');
+}
 
 const heading = `${version} · Build ${build}`;
 const sections = readFileSync(notesPath, 'utf8').split(/^## /m).slice(1);
