@@ -2,40 +2,14 @@ import Cocoa
 import PDFKit
 import SQLite3
 import ServiceManagement
+import UniformTypeIdentifiers
 import UserNotifications
 import WebKit
 
-enum Failure: Error { case invalid }
 let fm = FileManager.default
 let root = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
   .appendingPathComponent("Library Relay")
 let database = root.appendingPathComponent("library.sqlite")
-var db: OpaquePointer?
-func requireOK(_ n: Int32) throws { if n != SQLITE_OK { throw Failure.invalid } }
-func execute(_ sql: String) throws { try requireOK(sqlite3_exec(db, sql, nil, nil, nil)) }
-func stored(_ key: String) throws -> String {
-  var st: OpaquePointer?
-  try requireOK(sqlite3_prepare_v2(db, "SELECT value FROM storage WHERE key = ?", -1, &st, nil))
-  defer { sqlite3_finalize(st) }
-  try requireOK(
-    sqlite3_bind_text(st, 1, key, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)))
-  switch sqlite3_step(st) {
-  case SQLITE_ROW: return String(cString: sqlite3_column_text(st, 0))
-  case SQLITE_DONE: return ""
-  default: throw Failure.invalid
-  }
-}
-func put(_ key: String, _ value: String) throws {
-  var st: OpaquePointer?
-  try requireOK(sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO storage VALUES(?,?)", -1, &st, nil))
-  defer { sqlite3_finalize(st) }
-  for (i, v) in [key, value].enumerated() {
-    try requireOK(
-      sqlite3_bind_text(
-        st, Int32(i + 1), v, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self)))
-  }
-  guard sqlite3_step(st) == SQLITE_DONE else { throw Failure.invalid }
-}
 func readFile(_ url: URL) throws -> String {
   guard url.isFileURL, ["csv", "json"].contains(url.pathExtension.lowercased()),
     (try url.resourceValues(forKeys: [.isRegularFileKey])).isRegularFile == true,
@@ -265,6 +239,47 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
     aboutWindow = panel
     panel.show()
   }
+  private func backUpLibrary() throws -> String? {
+    let panel = NSSavePanel()
+    panel.title = "Back up local library"
+    panel.message = "Choose a private local folder. This backup contains reading records, covers, and source paths."
+    panel.allowedContentTypes = [UTType(filenameExtension: "relaybackup")!]
+    panel.nameFieldStringValue = "Library.relaybackup"
+    guard panel.runModal() == .OK, let file = panel.url else { return nil }
+    guard file.pathExtension.lowercased() == "relaybackup" else { throw Failure.invalid }
+    try LibraryBackup.current().write(to: file)
+    return "ok"
+  }
+
+  private func restoreLibrary() throws -> String? {
+    let panel = NSOpenPanel()
+    panel.title = "Choose a library backup"
+    panel.allowedContentTypes = [UTType(filenameExtension: "relaybackup")!]
+    guard panel.runModal() == .OK, let file = panel.url else { return nil }
+    let incoming = try LibraryBackup.read(from: file)
+    let current = try LibraryBackup.current()
+    let directory = root.deletingLastPathComponent().appendingPathComponent("Library Relay Backups")
+    let preview = NSAlert()
+    preview.messageText = "Replace this Mac’s local library?"
+    preview.informativeText = "Current library\n" + current.summary + "\n\nFrom " + file.lastPathComponent
+      + "\n" + incoming.summary + "\n\nRatings, rules, dismissals, settings and source connections will also be replaced. "
+      + "A recovery copy will be saved in " + directory.path + "."
+    preview.addButton(withTitle: "Cancel")
+    preview.addButton(withTitle: "Replace Library")
+    guard preview.runModal() == .alertSecondButtonReturn else { return nil }
+    let recovery = try incoming.restore(recoveryDirectory: directory)
+    pending = nil
+    pendingStamp = nil
+    let done = NSAlert()
+    done.messageText = "Library restored"
+    done.informativeText = "Your previous library is saved at " + recovery.path
+    done.addButton(withTitle: "Done")
+    done.addButton(withTitle: "Show Recovery Copy")
+    if done.runModal() == .alertSecondButtonReturn {
+      NSWorkspace.shared.activateFileViewerSelecting([recovery])
+    }
+    return "ok"
+  }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
     show()
@@ -373,6 +388,12 @@ class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, W
             replyHandler("unavailable", nil)
           }
         }
+        return
+      case "backupLibrary":
+        replyHandler(try backUpLibrary(), nil)
+        return
+      case "restoreLibrary":
+        replyHandler(try restoreLibrary(), nil)
         return
       case "load": out = try stored("state")
       case "demo": out = try readFile(Bundle.main.url(forResource: "demo", withExtension: "json")!)

@@ -1,6 +1,6 @@
 {
   "name": "library-relay",
-  "version": "0.4.8",
+  "version": "0.4.11",
   "private": true,
   "scripts": {
     "build": "bash package.sh",

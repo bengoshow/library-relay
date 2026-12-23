@@ -1027,7 +1027,7 @@ function settings() {
  <small>The cutoff uses checkout dates when returns are missing. Changes to the start date apply on the next import. Saved loans stay in History.</small></section>
  <section class="panel"><h3>Junior collections</h3>${btn("juniorOpen", "Junior filters")}</section>
  <details class="panel"><summary>Classification rules (${state.rules.length})</summary><p>Open a book to preview a rule. Your individual decisions take priority.</p>${state.rules.map((r, i) => "<p>" + r.field + " · " + esc(r.value) + " → " + r.bucket + " " + btn("remove:" + i, "Remove") + "</p>").join("")}</details>
- ${googleSettings()}<details class="panel" ${state.failures ? "open" : ""}><summary>Data &amp; recovery</summary><p>Exports may contain personal data. Save them in a private local folder.</p><div class="actions">${btn("all", "All records · JSON")}${btn("new", "Latest new loans · CSV")}${btn("allcsv", "All loans · CSV")}${btn("reset", "Reset local library", "danger")}</div><h3>Recent errors</h3>${state.errors.map((e) => "<p>" + esc(e) + "</p>").join("") || "<p>No errors logged.</p>"}</details>`;
+ ${googleSettings()}<details class="panel" ${state.failures ? "open" : ""}><summary>Data &amp; recovery</summary>${!demo ? `<p>Back up records, saved covers and source settings to a private local file. Restore previews both libraries before replacing this one.</p><div class="actions">${btn("backupLibrary", "Back up library…")}${btn("restoreLibrary", "Restore library…")}</div>` : ""}<p>Exports may contain personal data. Save them in a private local folder.</p><div class="actions">${btn("all", "All records · JSON")}${btn("new", "Latest new loans · CSV")}${btn("allcsv", "All loans · CSV")}${btn("reset", "Reset local library", "danger")}</div><h3>Recent errors</h3>${state.errors.map((e) => "<p>" + esc(e) + "</p>").join("") || "<p>No errors logged.</p>"}</details>`;
 }
 const indyCatalog = "https://indypl.bibliocommons.com";
 function recommendationCatalog(book: Loan, editionISBN: string) {
@@ -1950,6 +1950,21 @@ async function act(action: string) {
         state.folder = false;
         state.failures = 0;
         break;
+      case "backupLibrary":
+      case "restoreLibrary":
+        if (!demo) {
+          try {
+            if (await bridge(cmd)) {
+              if (cmd === "restoreLibrary") window.location.reload();
+              else notice("Library backup saved");
+            }
+          } catch {
+            notice(cmd === "restoreLibrary"
+              ? "Restore failed. Check the backup format, version, and available storage."
+              : "Backup failed. Check the destination and available storage.");
+          }
+        }
+        return;
       case "reset":
         popup(
           "<h2>Delete local records?</h2><p>This removes loans, snapshots, decisions, settings and file connection. Original files, login item and Goodreads stay unchanged.</p>" +
