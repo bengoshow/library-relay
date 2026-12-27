@@ -11,3 +11,5 @@ swiftc -module-cache-path build/modules src/Covers.swift src/GoogleBooks.swift t
 build/google-checks
 swiftc -module-cache-path build/modules src/Storage.swift src/LibraryBackup.swift tests/BackupChecks.swift -o "$dir/backup-checks"
 "$dir/backup-checks" "$dir"
+swiftc -module-cache-path build/modules src/RecommendationChat.swift tests/RecommendationChatChecks.swift -o "$dir/chat-checks"
+"$dir/chat-checks"
