@@ -1,7 +1,7 @@
 {
   "name": "library-relay",
-  "version": "0.4.9",
-  "macBuild": 14,
+  "version": "0.4.12",
+  "macBuild": 17,
   "private": true,
   "scripts": {
     "build": "bash package.sh",
