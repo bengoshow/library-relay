@@ -2,6 +2,7 @@
 
 ## 0.4.13 · Build 18
 
+- Fixed the native storage test build on Macs using a case-insensitive volume.
 - **Local backups.** In Settings → Data & recovery, save your library and restore it from a private backup file. Relay previews the incoming library and saves a recovery copy before replacing your records. Backups support up to 256 MiB.
 - **Install or upgrade.** Requires Apple silicon and macOS 13 or later. Quit Relay, back up your library, then open the DMG and drag Relay.app into Applications. If upgrading from Library Relay.app, move the old app out of Applications first.
 
