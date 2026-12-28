@@ -2,15 +2,24 @@
 
 ## 0.4.13 · Build 18
 
-- Fixed the native storage test build on Macs using a case-insensitive volume.
 - **Local backups.** In Settings → Data & recovery, save your library and restore it from a private backup file. Relay previews the incoming library and saves a recovery copy before replacing your records. Backups support up to 256 MiB.
+- **Recommendations.** Open a suggested book in the IndyPL catalog to check availability. For help choosing between your picks, open Recommendation chat and preview what Relay will send. Chat uses a personal OpenAI API key billed to your API project. The local ranking works offline without a key.
+- **Goodreads verification.** A fresh snapshot rechecks exported books when their shelf, tag, or read date changes. If a Goodreads Book ID disappears, review the removal or match a replacement edition before accepting the snapshot.
+- **Practice with Felix.** Try the borrowing-history and Goodreads walkthroughs in the sample library. Practice importing PDFs, checking a CSV export, and verifying it against a snapshot while keeping your library unchanged. Goodreads uploads and Relay updates are manual.
 - **Install or upgrade.** Requires Apple silicon and macOS 13 or later. Quit Relay, back up your library, then open the DMG and drag Relay.app into Applications. If upgrading from Library Relay.app, move the old app out of Applications first.
+- Fixed the native storage test build on Macs using a case-insensitive volume.
 - Updated the locked build dependencies and disabled the optional Playwright file watcher’s install script.
 
 ## 0.4.12 · Build 17
 
 - **Mac download candidate.** The public release build prepares a Developer ID-signed disk image for Apple silicon on macOS 13 or later. To install an approved download, quit the installed app, open the DMG, drag Relay.app to Applications, eject the image and launch the installed copy.
 - **Upgrades.** Back up your local library before upgrading. If upgrading from Library Relay.app, move the old app out of Applications first. This version uses manual updates. To recover, quit the app, preserve the current library folder, reinstall the previous app and restore its matching copy of `~/Library/Application Support/Library Relay`.
+
+## 0.4.11 · Build 16 · Development build
+
+- The backup and restore work from build 12 was brought together with the illustrated guides and Goodreads practice. In the sample library, you could follow Felix through a two-book export and verify it against a fresh snapshot.
+
+[Build 16 notes](https://github.com/bengoshow/library-relay/blob/d072ed2f4560beed0a4a1ec5af822951cb9e7563/RELEASE_NOTES.md)
 
 ## 0.4.10 · Build 15
 
@@ -20,10 +29,22 @@
 - **Goodreads practice.** Follow Felix through reviewing two sample books, checking the export preview, and verifying a submission against sample snapshots. Practice keeps your library unchanged.
 - Added a release-notes checklist for every pull request and a packaging check for the version and macOS build number.
 
+## 0.4.9 · Build 14 · Development build
+
+- Added the Mac release command for signing and notarizing an Apple silicon disk image and generating its SHA-256 checksum. The candidate used manual installation and updates.
+
+[Build 14 notes](https://github.com/bengoshow/library-relay/blob/efdb52092f05744ec8caf62198af4a3f3b6af0fb/RELEASE_NOTES.md)
+
 ## 0.4.8 · Build 13
 
 - **Illustrated workflow guides.** Find step-by-step help in Import for saving and checking IndyPL borrowing-history PDFs, and in Exports for previewing a Goodreads CSV, handling existing books and rereads, and verifying with a fresh snapshot. Both guides are available in the sample library.
 - **Local upgrade.** Requires Apple silicon and macOS 13 or later. Follow the [installation and recovery instructions](README.md). The build uses ad hoc signing.
+
+## 0.4.7 · Build 12 · Development build
+
+- Added private library backups in Settings → Data & recovery. Backups included records, saved covers, and source settings. Restore showed a preview and saved a recovery copy of the current library before replacing it.
+
+[Build 12 notes](https://github.com/bengoshow/library-relay/blob/9d487c0e56c776980983a4e81c9caf16f66e190a/RELEASE_NOTES.md)
 
 ## 0.4.6 · Build 11
 
@@ -74,7 +95,7 @@
 
 [0.3.0 build commit](https://github.com/bengoshow/library-relay/commit/5f1a714)
 
-## 0.2.1 · Local development builds
+## 0.2.1 · Local build 3 and subsequent development
 
 - **Read dates.** Finished books initially used their checkout dates as editable estimates. You could use the return date where available or leave the date blank.
 - **Mac icons.** Added a Dock icon and a menu bar icon.
@@ -93,7 +114,7 @@
 
 [0.2.0 release and download](https://github.com/bengoshow/library-relay/releases/tag/v0.2.0)
 
-## 0.1.0 · Initial local build
+## 0.1.0 · Initial local build 1
 
 - **Library imports.** Imported IndyPL borrowing-history PDFs, CSV or JSON, with manual entry and an optional watched PDF folder.
 - **Review and Goodreads handoff.** Added a review queue, family exclusions, batch decisions, and Goodreads snapshot matching. Approved new reads could be exported to CSV for manual upload.
