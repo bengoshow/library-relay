@@ -1,9 +1,14 @@
 # Relay release notes
 
-## 0.4.11 · Build 16
+## 0.4.13 · Build 18
 
-- **Local backups.** Back up records, saved covers, and source settings from Settings → Data & recovery. Preview a backup before restoring it. A private recovery copy preserves the library it replaces.
-- **Compatibility.** Apple silicon on macOS 13 or later. Follow the [local installation instructions](README.md#install-on-apple-silicon). Restore accepts Relay backup files up to 256 MiB.
+- **Local backups.** In Settings → Data & recovery, save your library and restore it from a private backup file. Relay previews the incoming library and saves a recovery copy before replacing your records. Backups support up to 256 MiB.
+- **Install or upgrade.** Requires Apple silicon and macOS 13 or later. Quit Relay, back up your library, then open the DMG and drag Relay.app into Applications. If upgrading from Library Relay.app, move the old app out of Applications first.
+
+## 0.4.12 · Build 17
+
+- **Mac download candidate.** The public release build prepares a Developer ID-signed disk image for Apple silicon on macOS 13 or later. To install an approved download, quit the installed app, open the DMG, drag Relay.app to Applications, eject the image and launch the installed copy.
+- **Upgrades.** Back up your local library before upgrading. If upgrading from Library Relay.app, move the old app out of Applications first. This version uses manual updates. To recover, quit the app, preserve the current library folder, reinstall the previous app and restore its matching copy of `~/Library/Application Support/Library Relay`.
 
 ## 0.4.10 · Build 15
 
