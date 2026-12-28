@@ -5,7 +5,7 @@ version=$(node -p "require('./package.json').version")
 build=$(node -p "require('./package.json').macBuild")
 app="build/Relay.app/Contents"
 mkdir -p "$app/MacOS" "$app/Resources"
-swiftc -target arm64-apple-macos13.0 -parse-as-library -module-cache-path build/modules src/main.swift src/RelayAboutWindow.swift src/RecommendationChat.swift src/Covers.swift src/GoogleBooks.swift -o "$app/MacOS/Relay"
+swiftc -target arm64-apple-macos13.0 -parse-as-library -module-cache-path build/modules src/main.swift src/RelayAboutWindow.swift src/RecommendationChat.swift src/Storage.swift src/LibraryBackup.swift src/Covers.swift src/GoogleBooks.swift -o "$app/MacOS/Relay"
 cp src/nap.svg src/poweredby.png build/app.js src/index.html src/style.css node_modules/papaparse/papaparse.min.js fixtures/demo.json "$app/Resources/"
 cp src/guide-import.jpg src/guide-exports.jpg "$app/Resources/"
 cp -R fixtures/borrowing-practice "$app/Resources/"

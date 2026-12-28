@@ -33,6 +33,7 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     ].map((rows) => ["INDY_TABLE:" + JSON.stringify(rows)]));
     const practiceSelections = [null, "INCOMPLETE_SAMPLE_PDFS", practicePrint];
     let candidates = "title,author\nAutumn Constellations,Elin Tarrow\nAutumn Constellations,Elin Tarrow";
+    let backupState, restoreMode = "cancel";
     const catalogOpened = [];
     let catalogFails = false;
     const [localImage, remoteImage] = await page.evaluate(() =>
@@ -58,6 +59,16 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
       if (op === "open" && value.startsWith("https://indypl.bibliocommons.com/")) {
         if (catalogFails) throw Error("browser unavailable");
         catalogOpened.push(value);
+      }
+      if (op === "backupLibrary") {
+        backupState = saved;
+        return "ok";
+      }
+      if (op === "restoreLibrary") {
+        if (restoreMode === "cancel") return null;
+        if (restoreMode === "invalid") throw Error("Invalid backup");
+        saved = backupState;
+        return "ok";
       }
       if (op === "googleKey") return "on";
       if (op === "googleCancel") {
@@ -648,6 +659,26 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await page.fill("#hours", "0");
     await click("prefs");
     assert.equal(JSON.parse(saved).hours, 0);
+    await click("backupLibrary");
+    assert.equal(await page.getByRole("status").innerText(), "Library backup saved");
+    assert.equal(backupState, saved);
+    await click("restoreLibrary");
+    assert.equal(saved, backupState);
+    restoreMode = "invalid";
+    await click("restoreLibrary");
+    assert.match(await page.getByRole("status").innerText(), /Restore failed/);
+    assert.equal(saved, backupState);
+    await page.fill("#hours", "8");
+    await click("prefs");
+    assert.equal(JSON.parse(saved).hours, 8);
+    restoreMode = "apply";
+    await page.locator('[data-action="restoreLibrary"]').evaluate(el => el.closest("details").open = true);
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.getByRole("button", { name: "Restore library…" }).click(),
+    ]);
+    await click("page:5");
+    assert.equal(await page.inputValue("#hours"), "0");
     await click("reset");
     await click("delete");
     assert.equal(JSON.parse(saved).loans.length, 0);
