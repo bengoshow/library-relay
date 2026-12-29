@@ -620,8 +620,7 @@ function previewCovers() {
           (pendingCovers.some(googleQuery)
             ? '<label><input type="checkbox" id="googleFallback"> Also try Google Books by ISBN when Open Library finds no cover.</label>'
             : "")) +
-      '<div id="editionPreference"' + (googleEnabled ? " hidden" : "") +
-      '><label><input type="checkbox" id="allowOtherEdition"> If several Open Library records match the title and author, use the first available cover.</label></div>' +
+      '<label><input type="checkbox" id="allowOtherEdition"> Use the first available cover when the edition is uncertain.</label>' +
       btn("fetchCovers", "Find covers now", "primary") +
       "<ol>" +
       pendingCovers
@@ -637,9 +636,6 @@ function previewCovers() {
         .join("") +
       "</ol>",
   );
-  get<HTMLSelectElement>("#coverSource")?.addEventListener("change", (event) => {
-    get("#editionPreference").hidden = (event.target as HTMLSelectElement).value !== "open";
-  });
   dialog.scrollTop = 0;
 }
 async function fetchCovers() {
@@ -655,7 +651,7 @@ async function fetchCovers() {
   const fallback = get<HTMLInputElement>("#googleFallback")?.checked;
   let temporary = 0,
     choices = 0;
-  const allowOtherEdition = !googleFirst && checked("allowOtherEdition");
+  const allowOtherEdition = checked("allowOtherEdition");
   const batch = pendingCovers;
   pendingCovers = [];
   let saved = 0,
@@ -676,8 +672,8 @@ async function fetchCovers() {
       " of " +
       batch.length +
       " · " +
-      saved +
-      " saved";
+      (saved + temporary) +
+      " applied";
     const data = googleFirst
       ? ""
       : await bridge("lookupCover", JSON.stringify({ ...q, allowOtherEdition }));
@@ -716,8 +712,9 @@ async function fetchCovers() {
         break;
       }
       const exact = items.filter((item) => item.exact);
-      if (exact.length === 1) {
-        googleArt.set(q.work, exact[0]);
+      const selected = exact.length === 1 ? exact[0] : allowOtherEdition ? items[0] : undefined;
+      if (selected) {
+        googleArt.set(q.work, selected);
         temporary++;
       } else if (items.length) {
         editions.set(q.work, items);
@@ -728,8 +725,8 @@ async function fetchCovers() {
   dialog.close();
   render();
   notice(
-    saved +
-      " covers saved · " +
+    (saved + temporary) +
+      (saved + temporary === 1 ? " cover applied · " : " covers applied · ") +
       (temporary ? temporary + " temporary · " : "") +
       (choices ? choices + " with editions to choose · " : "") +
       (checkedCount - saved - failures - temporary - choices) +

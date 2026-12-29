@@ -452,7 +452,8 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await click("close");
     await click("covers");
     assert.equal(await page.inputValue("#coverSource"), "google");
-    assert.equal(await page.isVisible("#allowOtherEdition"), false);
+    assert.equal(await page.isVisible("#allowOtherEdition"), true);
+    assert.equal(await page.isChecked("#allowOtherEdition"), false);
     await page.selectOption("#coverSource", "open");
     assert.equal(await page.isChecked("#allowOtherEdition"), false);
     await page.check("#allowOtherEdition");
@@ -914,6 +915,23 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
       { isbn: "9780140328721" }, { title: "Catalog Cover Test", author: "Lena Vale" },
     ]);
     assert.equal(await page.locator('article [data-action="googleLink:two"]').count(), 1);
+    file = JSON.stringify(["One", "Two"].map((suffix) => ({
+      title: "Edition Test " + suffix, author: "Lena Vale", format: "Book", returned: "2027-01-12",
+    })));
+    await click("library");
+    await click("page:1");
+    await page.fill("#filter", "Edition Test");
+    await page.press("#filter", "Enter");
+    mode = "pick";
+    await click("covers");
+    await click("fetchCovers");
+    assert.match(await page.getByRole("status").innerText(), /0 covers applied · 2 with editions to choose/);
+    await click("covers");
+    await page.check("#allowOtherEdition");
+    await click("fetchCovers");
+    assert.equal(await page.locator('article [data-action="googleLink:one"]').count(), 2);
+    assert.match(await page.getByRole("status").innerText(), /2 covers applied · 2 temporary/);
+    assert.doesNotMatch(await text(), /Cover choices available/);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
