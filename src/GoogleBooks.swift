@@ -193,7 +193,11 @@ actor GoogleBooks {
     let items = try JSONDecoder().decode(Results.self, from: data).items ?? []
     var results = [GoogleOption]()
     var ids = Set<String>()
-    for item in items {
+    let matching = items.filter { $0.exact(title, author) }
+    let exactIDs = Set(matching.map(\.id))
+    // Inspect exact editions before the five-thumbnail limit. Multiple matching
+    // volume IDs still require a choice, even when only one image downloads.
+    for item in matching + items {
       let info = item.volumeInfo
       guard Self.validID(item.id), ids.insert(item.id).inserted,
         let raw = info.imageLinks?.thumbnail ?? info.imageLinks?.smallThumbnail,
@@ -203,7 +207,7 @@ actor GoogleBooks {
         info.title, info.subtitle, info.authors?.joined(separator: ", "), info.publisher,
         info.publishedDate,
       ].compactMap { $0 }.joined(separator: " · ")
-      let exact = items.count == 1 && item.exact(title, author)
+      let exact = exactIDs.count == 1 && exactIDs.contains(item.id)
       if let result = try await option(image, item.id, label, exact) { results.append(result) }
       if results.count == 5 { break }
     }

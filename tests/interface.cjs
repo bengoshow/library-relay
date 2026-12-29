@@ -81,13 +81,14 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
             cancelSearch = resolve;
           });
         searches.push(JSON.parse(value));
+        if (mode === "isbnMiss" && JSON.parse(value).isbn) return "[]";
         if (mode === "limited") return "limited";
         return JSON.stringify(
-          (mode === "pick" ? ["one", "two"] : ["one"]).map((id) => ({
+          (["pick", "isbnMiss"].includes(mode) ? ["one", "two"] : ["one"]).map((id) => ({
             id,
             label: "<Edition> " + id,
             image: "data:image/jpeg;base64," + remoteImage,
-            exact: mode === "exact",
+            exact: mode === "exact" || (mode === "isbnMiss" && id === "two"),
             expires: Date.now() + (mode === "expire" ? 500 : 60000),
           })),
         );
@@ -104,7 +105,10 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
       if (op === "reset") for (const k in images) delete images[k];
       if (op === "lookupCover" || op === "localCover") {
         const q = JSON.parse(value);
-        if (op === "lookupCover") requests.push(q.title);
+        if (op === "lookupCover") {
+          requests.push(q.title);
+          assert.equal(q.allowOtherEdition, true);
+        }
         if (q.title === "Glass Moons") return "";
         return (images[q.work] =
           op === "localCover" ? localImage : remoteImage);
@@ -448,7 +452,10 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await click("close");
     await click("covers");
     assert.equal(await page.inputValue("#coverSource"), "google");
+    assert.equal(await page.isVisible("#allowOtherEdition"), false);
     await page.selectOption("#coverSource", "open");
+    assert.equal(await page.isChecked("#allowOtherEdition"), false);
+    await page.check("#allowOtherEdition");
     await click("fetchCovers");
     assert.equal(requests.length, 4);
     assert.equal(saved, beforeCovers);
@@ -889,6 +896,24 @@ test("offline UI, synthetic file bridge and scheduled recovery", async () => {
     await click("page:7");
     assert.equal(await lookup("Across the Tidelands").count(), 1);
     assert.equal(catalogOpened.length, 4);
+    // A legacy catalog author and an ISBN with no Google thumbnail.
+    file = JSON.stringify([{ title: "Catalog Cover Test", author: "Vale, Lena, 1970-",
+      isbn: "9780140328721", format: "Book", returned: "2027-01-12" }]);
+    await click("library");
+    await click("page:5");
+    await click("googleKey");
+    await click("page:1");
+    await page.fill("#filter", "Catalog Cover Test");
+    await page.press("#filter", "Enter");
+    mode = "isbnMiss";
+    const start = searches.length;
+    await click("covers");
+    assert.match(await page.locator("dialog").innerText(), /Lena Vale/);
+    await click("fetchCovers");
+    assert.deepEqual(searches.slice(start), [
+      { isbn: "9780140328721" }, { title: "Catalog Cover Test", author: "Lena Vale" },
+    ]);
+    assert.equal(await page.locator('article [data-action="googleLink:two"]').count(), 1);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

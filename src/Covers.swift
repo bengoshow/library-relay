@@ -6,6 +6,7 @@ struct CoverRequest: Codable {
   let title: String
   let author: String
   let isbn: String
+  var allowOtherEdition: Bool? = nil
 }
 
 enum CoverError: Error { case invalid, unavailable, limited }
@@ -101,8 +102,11 @@ struct SearchResults: Decodable {
     }
     let exact = matches.filter { Self.words($0.title) == Self.words(q.title) }
     let candidates = exact.isEmpty ? matches : exact
-    guard candidates.count == 1, let id = candidates.first?.cover_i, id > 0 else { return nil }
-    return id
+    // When the catalog also returns adaptations, prefer the matching sole author.
+    let solo = candidates.filter { $0.author_name?.count == 1 }
+    let preferred = solo.isEmpty ? candidates : solo
+    guard preferred.count == 1 || q.allowOtherEdition == true else { return nil }
+    return preferred.lazy.compactMap(\.cover_i).first(where: { $0 > 0 })
   }
 }
 

@@ -9,7 +9,15 @@ import Foundation
     let wrong = SearchResults.Book(
       title: "The Orchard Beyond Mars", author_name: ["Other"], cover_i: 44)
     precondition(SearchResults(docs: [good, wrong]).cover(for: q) == 51)
+    let adaptation = SearchResults.Book(title: good.title, author_name: ["Someone Else", q.author], cover_i: 42)
+    precondition(SearchResults(docs: [adaptation, good]).cover(for: q) == 51)
     precondition(SearchResults(docs: [good, good]).cover(for: q) == nil)
+    var otherEdition = q
+    otherEdition.allowOtherEdition = true
+    let second = SearchResults.Book(title: good.title, author_name: good.author_name, cover_i: 99)
+    precondition(SearchResults(docs: [good, second]).cover(for: q) == nil)
+    precondition(SearchResults(docs: [wrong, adaptation, good, second]).cover(for: otherEdition) == 51)
+    precondition(SearchResults(docs: [wrong]).cover(for: otherEdition) == nil)
     precondition(SearchResults(docs: [wrong]).cover(for: q) == nil)
     precondition((try? thumbnail(Data("invalid".utf8))) == nil)
     let otherVolume = SearchResults.Book(

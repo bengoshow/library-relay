@@ -1,5 +1,10 @@
 # Relay release notes
 
+## 0.4.14 · Build 19
+
+- **Find covers.** Batch searches recognize catalog authors listed surname first. Open Library prefers sole-author matches. Select the edition checkbox to accept the first available cover when several records match. Google Books can apply a unique exact edition among other results and retry a missing ISBN by title and author when you use a session key.
+- **Local installation.** Requires Apple silicon and macOS 13 or later. Follow the [source installation instructions](README.md#install-on-apple-silicon).
+
 ## 0.4.13 · Build 18
 
 - **Local backups.** In Settings → Data & recovery, save your library and restore it from a private backup file. Relay previews the incoming library and saves a recovery copy before replacing your records. Backups support up to 256 MiB.

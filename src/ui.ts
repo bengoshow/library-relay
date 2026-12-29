@@ -543,12 +543,20 @@ async function googleAction(cmd: string, id: string, choice: string) {
   coverPicker(l, i);
 }
 
+function coverAuthor(author: string) {
+  const name = author.trim().replace(/,?\s+\d{4}\s*[-–]\s*(?:\d{4})?\.?$/, "").trim();
+  const parts = name.split(",").map((part) => part.trim());
+  if (parts.length === 2 && parts.every(Boolean) && !/^(?:Jr|Sr|II|III|IV)\.?$/i.test(parts[1]))
+    return parts[1] + " " + parts[0];
+  return name;
+}
+
 function queryFor(l: Loan): CoverQuery {
   const book = match(state, l).book;
   return {
     work: l.work,
     title: l.title,
-    author: l.author,
+    author: coverAuthor(l.author),
     isbn: l.isbn || isbn(book?.ISBN13 || "") || isbn(book?.ISBN || ""),
   };
 }
@@ -612,6 +620,8 @@ function previewCovers() {
           (pendingCovers.some(googleQuery)
             ? '<label><input type="checkbox" id="googleFallback"> Also try Google Books by ISBN when Open Library finds no cover.</label>'
             : "")) +
+      '<div id="editionPreference"' + (googleEnabled ? " hidden" : "") +
+      '><label><input type="checkbox" id="allowOtherEdition"> If several Open Library records match the title and author, use the first available cover.</label></div>' +
       btn("fetchCovers", "Find covers now", "primary") +
       "<ol>" +
       pendingCovers
@@ -627,6 +637,9 @@ function previewCovers() {
         .join("") +
       "</ol>",
   );
+  get<HTMLSelectElement>("#coverSource")?.addEventListener("change", (event) => {
+    get("#editionPreference").hidden = (event.target as HTMLSelectElement).value !== "open";
+  });
   dialog.scrollTop = 0;
 }
 async function fetchCovers() {
@@ -642,6 +655,7 @@ async function fetchCovers() {
   const fallback = get<HTMLInputElement>("#googleFallback")?.checked;
   let temporary = 0,
     choices = 0;
+  const allowOtherEdition = !googleFirst && checked("allowOtherEdition");
   const batch = pendingCovers;
   pendingCovers = [];
   let saved = 0,
@@ -666,7 +680,7 @@ async function fetchCovers() {
       " saved";
     const data = googleFirst
       ? ""
-      : await bridge("lookupCover", JSON.stringify(q));
+      : await bridge("lookupCover", JSON.stringify({ ...q, allowOtherEdition }));
     if (data === "limited") {
       reason = "Open Library limited requests. Try later.";
       break;
@@ -687,7 +701,11 @@ async function fetchCovers() {
     } else if ((googleFirst || fallback) && dialog.open) {
       const query = googleQuery(q);
       if (!query) continue;
-      const items = await googleLookup(query);
+      let items = await googleLookup(query);
+      if (googleFirst && googleEnabled && q.isbn && q.author && dialog.open &&
+          Array.isArray(items) && items.length === 0) {
+        items = await googleLookup({ title: q.title, author: q.author });
+      }
       if (!dialog.open) {
         reason = "Stopped.";
         break;
@@ -697,8 +715,9 @@ async function fetchCovers() {
         reason = items;
         break;
       }
-      if (items.length === 1 && items[0].exact) {
-        googleArt.set(q.work, items[0]);
+      const exact = items.filter((item) => item.exact);
+      if (exact.length === 1) {
+        googleArt.set(q.work, exact[0]);
         temporary++;
       } else if (items.length) {
         editions.set(q.work, items);
