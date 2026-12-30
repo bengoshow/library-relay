@@ -3,7 +3,9 @@
 ## 0.4.14 · Build 19
 
 - **Find covers.** Batch searches recognize catalog authors listed surname first. Open Library prefers sole-author matches. Select the edition checkbox to accept the first available cover when several records match. Google Books can apply a unique exact edition among other results and retry a missing ISBN by title and author when you use a session key.
-- **Google Books covers.** Select **Use the first available cover** to apply a temporary cover to each book with results, including books with several possible editions. The batch summary counts temporary covers as applied.
+- **Google Books covers.** Select **Use the first available cover** to apply a temporary cover to each book with matching editions, including books with several possible editions. The batch summary counts temporary covers as applied.
+- **Goodreads edition review.** Possible study guides and books without a valid ISBN start unchecked in the export manifest. A guide with a conflicting title cannot verify a novel through its ISBN or Goodreads ID.
+- **Cover matching.** Automatic Google Books choices require matching book metadata for title searches. Open Library tries the next matching cover when preferred artwork is missing and the first-available option is selected.
 - **Local installation.** Requires Apple silicon and macOS 13 or later. Follow the [source installation instructions](README.md#install-on-apple-silicon).
 
 ## 0.4.13 · Build 18

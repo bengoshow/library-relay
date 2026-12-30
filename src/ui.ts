@@ -260,7 +260,7 @@ function practiceHint() {
       : 'Open <strong>A Map of Quiet Rivers</strong> in Review. Notice its Goodreads match, then choose <strong>Finished</strong>.';
   } else if (!exported) {
     title = "Two finished books, one export row";
-    text = 'In <strong>Exports</strong>, choose <strong>Export approved (1)</strong>. Check the title, date, rating, and shelf in the manifest before simulating the submission.';
+    text = 'In <strong>Exports</strong>, choose <strong>Export approved (1)</strong>. Check the edition, date, rating, and shelf. Select the sample book in the manifest before simulating the submission.';
   } else if (!practice.explained) {
     title = "Where did A Map of Quiet Rivers go?";
     text = 'Look at its card below. Why does it use the <strong>Shelf checklist</strong>?';
@@ -350,6 +350,7 @@ type GoogleOption = {
   expires: number;
   label: string;
   exact: boolean;
+  matchesWork: boolean;
 };
 let googleEnabled = false;
 const googleArt = new Map<string, GoogleOption>();
@@ -712,7 +713,7 @@ async function fetchCovers() {
         break;
       }
       const exact = items.filter((item) => item.exact);
-      const selected = exact.length === 1 ? exact[0] : allowOtherEdition ? items[0] : undefined;
+      const selected = exact.length === 1 ? exact[0] : allowOtherEdition ? items.find((item) => item.matchesWork) : undefined;
       if (selected) {
         googleArt.set(q.work, selected);
         temporary++;
@@ -734,6 +735,12 @@ async function fetchCovers() {
       (failures ? failures + " errors. " : "") +
       reason,
   );
+}
+
+function exportEditionWarning(title: string, author: string, identifier: string) {
+  if (isStudyGuide(title, author)) return "Possible study guide. Check that this is the book you finished.";
+  if (!isbn(identifier || "")) return "No ISBN. Goodreads may choose a study guide or another edition.";
+  return "";
 }
 
 function snapshotStars(book?: Row) {
@@ -1917,12 +1924,13 @@ async function act(action: string) {
           .map((p, index) => {
             const loan = loans.get(p.key);
             if (!loan || p.source === "manual") return "";
-            return `<label><input type="checkbox" name="repeatTitle" value="${index}"> ${esc(loan.title)} · ${esc(loan.author)} · ${esc(p.stage)}</label>`;
+            const warning = exportEditionWarning(loan.title, loan.author, p.isbn);
+            return `<label><input type="checkbox" name="repeatTitle" ${warning ? 'data-review="required"' : ""} value="${index}"> ${esc(loan.title)} · ${esc(loan.author)} · ${esc(p.stage)} ${esc(warning)}</label>`;
           })
           .join("");
         popup(
           "<h2>Re-export titles</h2><p>Select titles for a new Goodreads CSV. Each row uses the rating and read date from its original handoff.</p>" +
-            btn("repeatAll", "Select all") +
+            btn("repeatAll", "Select titles without edition warnings") +
             options +
             btn("repeatSave", "Save selected titles", "primary"),
         );
@@ -1930,7 +1938,7 @@ async function act(action: string) {
       }
       case "repeatAll":
         dialog
-          .querySelectorAll<HTMLInputElement>('[name="repeatTitle"]')
+          .querySelectorAll<HTMLInputElement>('[name="repeatTitle"]:not([data-review])')
           .forEach((box) => {
             box.checked = true;
           });
@@ -1967,27 +1975,17 @@ async function act(action: string) {
           return;
         }
         popup(
-          "<h2>Export manifest</h2><p>One entry per work. No written reviews. Nothing will be submitted.</p>" +
-            rows
-              .map(
-                (r, index) =>
-                  "<p>" +
-                  esc(
-                    [
-                      r.Title,
-                      r.Author,
-                      r.ISBN || "No ISBN",
-                      (r["Date Read"] || "No date") +
-                        (state.decisions[pubs[index].key].approx
-                          ? " (estimate)"
-                          : ""),
-                      r.Bookshelves,
-                      "My Rating: " + (r["My Rating"] || "Unrated"),
-                    ].join(" · "),
-                  ) +
-                  "</p>",
-              )
-              .join("") +
+          "<h2>Export manifest</h2><p>Check the edition for each selected book. Rows with an edition warning start unchecked. You can add these books manually on Goodreads.</p>" +
+            rows.map((r, index) => {
+              const p = pubs[index];
+              const warning = exportEditionWarning(r.Title, r.Author, r.ISBN);
+              const detail = [
+                r.Title, r.Author, r.ISBN || "No ISBN",
+                (r["Date Read"] || "No date") + (state.decisions[p.key].approx ? " (estimate)" : ""),
+                r.Bookshelves, "My Rating: " + (r["My Rating"] || "Unrated"),
+              ].join(" · ");
+              return `<label><input type="checkbox" name="exportTitle" value="${esc(p.key)}" ${warning ? "" : "checked"}> ${esc(detail)} ${esc(warning)}</label>`;
+            }).join("") +
             (practice
               ? "<p>Use the sample submission to continue to the snapshot check.</p>" +
                 btn("export", "Simulate CSV submission", "primary")
@@ -1997,7 +1995,16 @@ async function act(action: string) {
         return;
       }
       case "export": {
-        const { rows, pubs } = plan(state);
+        const selected = new Set(Array.from(
+          dialog.querySelectorAll<HTMLInputElement>('[name="exportTitle"]:checked'), box => box.value,
+        ));
+        const batch = plan(state);
+        const pubs = batch.pubs.filter(p => selected.has(p.key));
+        const rows = batch.rows.filter((_, i) => selected.has(batch.pubs[i].key));
+        if (!rows.length) {
+          notice("Select at least one book after checking its edition.");
+          return;
+        }
         if (practice) {
           if (state.loans.some((loan) => !inspectLoan(state, loan).approved)) {
             notice("Finish both practice books before simulating the submission.");

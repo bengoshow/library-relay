@@ -23,6 +23,11 @@ import Foundation
       GoogleVolume.self,
       from: Data(#"{"id":"abc","volumeInfo":{"title":"Green","authors":["A Bee"]}}"#.utf8))
     precondition(volume.exact("Green", "A Bee") && !volume.exact("Green", "C Bee"))
+    let guide = try JSONDecoder().decode(
+      GoogleVolume.self,
+      from: Data(#"{"id":"guide","volumeInfo":{"title":"Green","subtitle":"A Study Guide","authors":["A Bee"]}}"#.utf8))
+    precondition(!guide.exact("Green", "A Bee"))
+    precondition(guide.exact("Green: A Study Guide", "A Bee"))
     do {
       _ = try await GoogleBooks.shared.lookup(
         GoogleQuery(oclc: nil, title: "Green", author: "A Bee", isbn: nil), key: nil)

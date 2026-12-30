@@ -90,10 +90,10 @@ struct SearchResults: Decodable {
     words(s).replacingOccurrences(
       of: " a novel$", with: "", options: .regularExpression)
   }
-  func cover(for q: CoverRequest) -> Int? {
+  func coverIDs(for q: CoverRequest) -> [Int] {
     let title = Self.base(q.title)
     let author = Self.words(q.author).replacingOccurrences(of: " ", with: "")
-    guard !title.isEmpty, !author.isEmpty else { return nil }
+    guard !title.isEmpty, !author.isEmpty else { return [] }
     let matches = docs.filter { book in
       Self.base(book.title) == title
         && (book.author_name ?? []).contains {
@@ -105,8 +105,14 @@ struct SearchResults: Decodable {
     // When the catalog also returns adaptations, prefer the matching sole author.
     let solo = candidates.filter { $0.author_name?.count == 1 }
     let preferred = solo.isEmpty ? candidates : solo
-    guard preferred.count == 1 || q.allowOtherEdition == true else { return nil }
-    return preferred.lazy.compactMap(\.cover_i).first(where: { $0 > 0 })
+    if q.allowOtherEdition != true {
+      guard preferred.count == 1, let id = preferred[0].cover_i, id > 0 else { return [] }
+      return [id]
+    }
+    var seen = Set<Int>()
+    return (solo + candidates + matches).compactMap(\.cover_i).filter {
+      $0 > 0 && seen.insert($0).inserted
+    }
   }
 }
 
@@ -165,10 +171,10 @@ actor CoverService {
     ]
     guard let endpoint = url.url, let data = try await fetch(endpoint) else { return nil }
     let result = try JSONDecoder().decode(SearchResults.self, from: data)
-    guard let id = result.cover(for: q),
-      let image = try await fetch(
-        URL(string: "https://covers.openlibrary.org/b/id/\(id)-M.jpg?default=false")!)
-    else { return nil }
-    return try thumbnail(image)
+    for id in result.coverIDs(for: q) {
+      let url = URL(string: "https://covers.openlibrary.org/b/id/\(id)-M.jpg?default=false")!
+      if let image = try await fetch(url), let jpg = try? thumbnail(image) { return jpg }
+    }
+    return nil
   }
 }

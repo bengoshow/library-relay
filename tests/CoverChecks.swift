@@ -8,24 +8,26 @@ import Foundation
       title: "The Orchard Beyond Mars", author_name: ["Elin Tarrow"], cover_i: 51)
     let wrong = SearchResults.Book(
       title: "The Orchard Beyond Mars", author_name: ["Other"], cover_i: 44)
-    precondition(SearchResults(docs: [good, wrong]).cover(for: q) == 51)
+    precondition(SearchResults(docs: [good, wrong]).coverIDs(for: q).first == 51)
     let adaptation = SearchResults.Book(title: good.title, author_name: ["Someone Else", q.author], cover_i: 42)
-    precondition(SearchResults(docs: [adaptation, good]).cover(for: q) == 51)
-    precondition(SearchResults(docs: [good, good]).cover(for: q) == nil)
+    precondition(SearchResults(docs: [adaptation, good]).coverIDs(for: q).first == 51)
+    precondition(SearchResults(docs: [good, good]).coverIDs(for: q).first == nil)
     var otherEdition = q
     otherEdition.allowOtherEdition = true
     let second = SearchResults.Book(title: good.title, author_name: good.author_name, cover_i: 99)
-    precondition(SearchResults(docs: [good, second]).cover(for: q) == nil)
-    precondition(SearchResults(docs: [wrong, adaptation, good, second]).cover(for: otherEdition) == 51)
-    precondition(SearchResults(docs: [wrong]).cover(for: otherEdition) == nil)
-    precondition(SearchResults(docs: [wrong]).cover(for: q) == nil)
+    precondition(SearchResults(docs: [good, second]).coverIDs(for: q).first == nil)
+    precondition(SearchResults(docs: [wrong, adaptation, good, second]).coverIDs(for: otherEdition).first == 51)
+    precondition(SearchResults(docs: [wrong]).coverIDs(for: otherEdition).first == nil)
+    precondition(SearchResults(docs: [wrong]).coverIDs(for: q).first == nil)
+    let noArt = SearchResults.Book(title: good.title, author_name: good.author_name, cover_i: nil)
+    precondition(SearchResults(docs: [noArt, adaptation]).coverIDs(for: otherEdition) == [42])
+    precondition(SearchResults(docs: [second, good, second, adaptation]).coverIDs(for: otherEdition) == [99, 51, 42])
     precondition((try? thumbnail(Data("invalid".utf8))) == nil)
     let otherVolume = SearchResults.Book(
       title: "Signal: Volume 2", author_name: ["Elin Tarrow"], cover_i: 11)
     precondition(
-      SearchResults(docs: [otherVolume]).cover(
-        for: CoverRequest(work: "test", title: "Signal: Volume 1", author: "Elin Tarrow", isbn: ""))
-        == nil)
+      SearchResults(docs: [otherVolume]).coverIDs(
+        for: CoverRequest(work: "test", title: "Signal: Volume 1", author: "Elin Tarrow", isbn: "")).isEmpty)
     let origin = URL(string: "https://covers.openlibrary.org/b/id/123-M.jpg")!
     let target = URL(
       string: "https://archive.org/download/m_covers_0001/m_covers_0001_20.zip/000123-M.jpg")!
