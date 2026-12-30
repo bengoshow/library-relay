@@ -496,6 +496,11 @@ function match(s: State, l: Loan) {
 function workTitle(title: string) {
   return norm(title).replace(/ a novel$/, "");
 }
+function isStudyGuide(title: string, author: string) {
+  const guidePublisher = /\b(?:spark ?notes|cliffs? ?notes|super ?summary)\b/;
+  return guidePublisher.test(norm(author)) || guidePublisher.test(norm(title)) ||
+    /\b(?:study guide|reading guide|study companion|summary and analysis)\b/.test(norm(title));
+}
 function lookup(s: State, l: Loan) {
   const same = s.books.filter(
     (b) =>
@@ -516,14 +521,15 @@ function lookup(s: State, l: Loan) {
       : same;
   const base = (t: string) => workTitle(t.split(/[:(]/)[0]);
   const possible = s.books.some((b) => base(b.Title) === base(l.title));
+  const guideConflict = hits.some((b) => isStudyGuide(b.Title, b.Author) !== isStudyGuide(l.title, l.author));
   const ambiguous =
-    hits.length > 1 ||
+    guideConflict || hits.length > 1 ||
     (!hits.length &&
       (possible || !norm(l.author) || !!l.gid || (!l.returned && !l.checkout)));
   return {
-    book: hits.length === 1 ? hits[0] : undefined,
+    book: !ambiguous && hits.length === 1 ? hits[0] : undefined,
     ambiguous,
-    label: ambiguous
+    label: guideConflict ? "Check study guide edition" : ambiguous
       ? "Check match or date"
       : exact.length
         ? "Goodreads ID"

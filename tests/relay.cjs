@@ -474,3 +474,15 @@ test("title matches are opt-in and junior shelf codes are independent", () => {
     );
   }
 });
+
+test("a snapshot study guide cannot verify a novel through a shared ISBN or Goodreads ID", () => {
+  for (const id of [{ isbn: book.isbn }, { isbn: "", goodreadsid: "1" }]) {
+    const s = fresh();
+    add(s, { ...book, ...id });
+    s.pubs.push({ key: s.loans[0].key, stage: "Verified", date: "", shelf: "" });
+    snapshot(s, gr.replace('"Sky, Red"', '"Signal Fields: A Study Guide"'));
+    assert.equal(match(s, s.loans[0]).book, undefined);
+    assert.equal(match(s, s.loans[0]).ambiguous, true);
+    assert.equal(s.pubs[0].stage, "Check snapshot");
+  }
+});
